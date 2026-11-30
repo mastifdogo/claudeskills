@@ -468,6 +468,17 @@ feature the module uses (the context file says which version added what;
     document's account first when converting a bank-type statement. Put the
     option where statements already are in the module's UI, not in a tab of
     its own.
+  - **Statements out of order** (Ledger ≥ 0.38.0): a statement dated before
+    the account's last finished reconciliation makes `start` throw a 409
+    `HttpError` with `code: "out_of_order"`. Let it reach the page with its
+    code (the module's `api()` helper must keep `error.code`), ask what
+    Ledger's own Reconcile page asks, `confirm("Are you sure this is the
+    right date?\n\n<Ledger's message>. Reconcile it anyway, out of
+    order?")`, and on yes send the request again with `out_of_order: true`,
+    which the route passes to `start` (Ledger ≥ 0.39.0). Never set it
+    without asking. If the retry still answers `out_of_order`, that Ledger
+    doesn't take it from a module: say so (update Ledger, or start it on
+    Ledger's Reconcile page) instead of asking again.
   - In every account list, put accounts tagged chequing, savings or
     credit_card first, then the rest.
   - Leave accounts that have `entity` out of pickers for a sale's or a
@@ -483,6 +494,10 @@ feature the module uses (the context file says which version added what;
   module's schema, are a separate database, and requests already run in the
   user's current one, so no organization columns. Background jobs that touch
   the books loop over `ctx.orgs.forEach`, or they only see the main books.
+  The main books can be archived (Ledger 0.36.0): nobody can open them, but
+  `ctx.orgs.list` and `forEach` still include them and their data stays, so
+  don't leave to-dos or mail there that nobody would see, and don't assume
+  a user works in the main books.
 - Configuration goes in the manifest's `settings.fields` (Ledger draws the
   form under Settings → <module>); secrets as `secret` fields. A module
   with many settings or distinct groups splits that page into its own tabs
