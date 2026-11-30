@@ -447,6 +447,46 @@ feature the module uses (the context file says which version added what;
     }, req.user)` (Ledger ≥ 0.32.0) exists for correcting a line's account
     (logged; 409 for a line ticked on a reconciliation or a reversed
     entry), not for linking payments.
+  - **Bills are Ledger's** (Ledger ≥ 0.39.0): Ledger keeps vendors' bills
+    itself, on its Bills page, and every module shares them. A module that
+    handles bills (reads them from mail or uploads, sorts them, pays them)
+    never posts a bill's entry itself or keeps a bills table of its own.
+    Enter one with `const b = await ctx.bills.create({ entity_id,
+    bill_date, lines: [{ account_code, amount_cents, memo? }], number?,
+    due_date?, description?, memo?, document_id?, currency? }, req.user)`:
+    Ledger posts the entry (lines debited, the vendor's own account
+    credited), tags it `unpaid` and returns `{ id, vendor, number,
+    bill_date, due_date, currency, total_cents, paid_cents, left_cents,
+    status ("open" | "partially_paid" | "paid" | "void"), overdue,
+    entry_id, document_id, module_id, lines, payments, href }`. `number`
+    (the vendor's own) is unique per vendor among bills that aren't void:
+    look first with `ctx.bills.list({ entity_id, q: number })` (a second
+    one answers 409). Pay with `ctx.bills.pay(id, { account_code,
+    entry_date, amount_cents, reference? }, req.user)` (in part or in
+    full, never more than `left_cents`), or link an entry already in the
+    books with `ctx.bills.pay(id, { entry_id, amount_cents? }, req.user)`;
+    `ctx.bills.removePayment(id, entryId, req.user)` takes one off.
+    `ctx.bills.update(id, { ...fields, lines?, reason? }, req.user)`
+    changes it (lines, vendor and date only while nothing is paid: 409
+    otherwise); `ctx.bills.void(id, { reason? }, req.user)` reverses it
+    and is refused while payments count. Read `status`, `paid_cents`,
+    `left_cents` and `overdue` from the bill (`ctx.bills.get`, `list({
+    status, entity_id, from, to, q })`), never work them out; follow
+    `ctx.bills.onChange(({ bill_id, action, entry_id, module_id }) => …)`
+    for changes anyone makes; link to `b.href` (a page of Ledger: navigate
+    the top window) rather than drawing the bill again. Keep only the
+    module's own data (a suggestion, where it came from) in its tables,
+    keyed by the bill's `id`. On a Ledger before 0.39.0 (`ctx.bills`
+    undefined) post the entry, tag it `unpaid` and link payments as above.
+  - **A bill's file is kind `"bill"`** (Ledger ≥ 0.40.0): the Bills tab
+    under Documents, filed in `bills/<year>/`; `invoice` is a customer's
+    invoice. Pass its id as `document_id`: Ledger files a document
+    attached to a bill as a bill (with the vendor and date when it has
+    none), and every document carries `bill_id`, the bill it is attached
+    to, so `ctx.documents.list({ kind: "bill" })` with `bill_id === null`
+    is what is still to be entered. Files handed between modules as `bill`
+    are filed as bills too. On a Ledger before 0.40.0 file bills as
+    `invoice`.
   - **A vendor's (or customer's) statement of account is not a bill**
     (Ledger ≥ 0.34.0): post nothing for it. Reconcile it against the
     vendor's own account on Ledger's Reconcile page:
