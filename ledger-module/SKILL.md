@@ -475,7 +475,7 @@ feature the module uses (the context file says which version added what;
     Ledger's own Reconcile page asks, `confirm("Are you sure this is the
     right date?\n\n<Ledger's message>. Reconcile it anyway, out of
     order?")`, and on yes send the request again with `out_of_order: true`,
-    which the route passes to `start` (Ledger ≥ 0.39.0). Never set it
+    which the route passes to `start` (Ledger ≥ 0.38.1). Never set it
     without asking. If the retry still answers `out_of_order`, that Ledger
     doesn't take it from a module: say so (update Ledger, or start it on
     Ledger's Reconcile page) instead of asking again.
