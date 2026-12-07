@@ -1,6 +1,6 @@
 ---
 name: proxmox-lxc-template
-description: Build a ready-to-run Proxmox LXC container template (a Debian rootfs .tar.zst with an application, its database and first-boot setup pre-installed), publish it from GitHub Actions, and get a container made from it running. Use when asked to package an app or service as a Proxmox container or CT template, build or fix an LXC template or its build script, set up first-boot provisioning, or debug a container made from such a template (can't log in on the console, service won't start, Tailscale or bind mounts not working).
+description: Build a ready-to-run Proxmox LXC container template (a Debian rootfs .tar.zst with an application, its database and first-boot setup pre-installed), publish it from GitHub Actions, and get a container made from it running. Use when asked to package an app or service as a Proxmox container or CT template, build or fix an LXC template or its build script, set up first-boot provisioning, or debug a container made from such a template (can't log in on the console, service won't start, Tailscale or bind mounts not working, not reachable on the network).
 ---
 
 # Proxmox LXC templates

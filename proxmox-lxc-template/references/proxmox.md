@@ -62,6 +62,28 @@ pct exec <ctid> -- hostname -I
 Then open `http://<address>:<port>/` and log in with what the release notes
 and `/etc/motd` say.
 
+## The container can't be reached on the network
+
+Find out first whether it is the template or this one container, before
+changing the build:
+
+```sh
+pct exec <ctid> -- ip -br addr     # eth0 should be UP and carry the address
+pct config <ctid> | grep ^net      # a static ip= needs gw= too
+```
+
+| What you see | What to do |
+|---|---|
+| `eth0` is `DOWN` but has its address | The container's own state, not the image. `pct exec <ctid> -- ip link set eth0 up` for now; `pct stop <ctid>; pct start <ctid>` and look again. |
+| No `gw=` in `net0` | The LAN works, the internet doesn't (updates, Tailscale login). `pct set <ctid> -net0 name=eth0,bridge=vmbr0,ip=<address>/24,gw=<router>`, keeping the `hwaddr=` it already has. |
+| The browser says "refused", not "timed out" | Something at that address answered: a wrong port, or another device has the address. Not a network fault. |
+| Still unsure | Create a second container from the same template with a free address. If that one is reachable at once, the template is fine: fix or recreate the first container, leave the build alone. |
+
+Only when a fresh container fails too is it the image: then read
+`systemctl status networking ifupdown-pre` and
+`cat /etc/network/interfaces` inside it (Proxmox writes that file at each
+start, and needs `ifupdown` and `iproute2` in the image to act on it).
+
 ## Changes that are per-container, not in the template
 
 Device passthrough (Tailscale's `/dev/net/tun`: pitfall 10), extra mounts,
