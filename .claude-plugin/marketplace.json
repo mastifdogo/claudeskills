@@ -1,21 +1,12 @@
 {
   "name": "mastifdogo-skills",
-  "owner": {
-    "name": "mastifdogo"
-  },
+  "owner": { "name": "mastifdogo" },
   "description": "Claude skills by mastifdogo, kept up to date from this repository.",
   "plugins": [
     {
       "name": "claudeskills",
-      "source": "./",
-      "description": "Proxmox LXC templates, Ledger modules and pages, QuickBooks to Ledger, and the DMS API.",
-      "skills": [
-        "./proxmox-lxc-template",
-        "./ledger-module",
-        "./ledger-ui",
-        "./quickbooks-to-ledger",
-        "./dms-api"
-      ]
+      "source": "./plugin",
+      "description": "Proxmox LXC templates, Ledger modules and pages, QuickBooks to Ledger, and the DMS API."
     }
   ]
 }

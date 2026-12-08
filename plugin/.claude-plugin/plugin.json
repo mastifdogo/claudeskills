@@ -1,0 +1,5 @@
+{
+  "name": "claudeskills",
+  "description": "Proxmox LXC templates, Ledger modules and pages, QuickBooks to Ledger, and the DMS API.",
+  "author": { "name": "mastifdogo" }
+}

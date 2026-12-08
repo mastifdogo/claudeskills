@@ -1,15 +1,17 @@
 # Claude skills
 
-Skills for [Claude](https://claude.ai). Each folder is one skill; the
-`*-skill.zip` beside it is the same folder, ready to upload.
+Skills for [Claude](https://claude.ai). Each folder under `plugin/skills/`
+is one skill; the `*-skill.zip` files here are the same folders, ready to
+upload. `plugin/` is the whole set as one plugin (`.claude-plugin/plugin.json`),
+listed by this repository's marketplace (`.claude-plugin/marketplace.json`).
 
 | Skill | What it is for |
 |---|---|
-| [`proxmox-lxc-template`](proxmox-lxc-template/) | Package an application as a ready-to-run Proxmox LXC container template: the build script, first-boot setup, publishing from GitHub Actions, updating itself from GitHub releases, and fixing a container that misbehaves. Releases the way Ledger does (the template rebuilt into one fixed release when the middle number goes up, pages-only releases), and gives the app Ledger's web look so every container looks alike. Written from getting a real one running, mistakes included. |
-| [`ledger-module`](ledger-module/) | Build, change, check and release modules for [Ledger](https://github.com/mastifdogo/Bookeeping), the self-hosted bookkeeping app. |
-| [`ledger-ui`](ledger-ui/) | Small changes to Ledger's own web pages (layout, wording, a toggle, a column) with as little reading as possible: a map of which file is which page, the house style, and two scripts that serve a scratch Ledger and screenshot pages. Such a change ships as a pages-only release, with no restart. |
-| [`quickbooks-to-ledger`](quickbooks-to-ledger/) | Turn QuickBooks exports into a Ledger database dump that can be restored in Ledger. |
-| [`dms-api`](dms-api/) | Build a program that talks to [DMS](https://github.com/mastifdogo/DMS), the self-hosted document archive: search, read, upload and edit documents, ask questions, and fetch Claude-written summary pages over its JSON API. Carries the API reference and a small Python client with no dependencies. |
+| [`proxmox-lxc-template`](plugin/skills/proxmox-lxc-template/) | Package an application as a ready-to-run Proxmox LXC container template: the build script, first-boot setup, publishing from GitHub Actions, updating itself from GitHub releases, and fixing a container that misbehaves. Releases the way Ledger does (the template rebuilt into one fixed release when the middle number goes up, pages-only releases), and gives the app Ledger's web look so every container looks alike. Written from getting a real one running, mistakes included. |
+| [`ledger-module`](plugin/skills/ledger-module/) | Build, change, check and release modules for [Ledger](https://github.com/mastifdogo/Bookeeping), the self-hosted bookkeeping app. |
+| [`ledger-ui`](plugin/skills/ledger-ui/) | Small changes to Ledger's own web pages (layout, wording, a toggle, a column) with as little reading as possible: a map of which file is which page, the house style, and two scripts that serve a scratch Ledger and screenshot pages. Such a change ships as a pages-only release, with no restart. |
+| [`quickbooks-to-ledger`](plugin/skills/quickbooks-to-ledger/) | Turn QuickBooks exports into a Ledger database dump that can be restored in Ledger. |
+| [`dms-api`](plugin/skills/dms-api/) | Build a program that talks to [DMS](https://github.com/mastifdogo/DMS), the self-hosted document archive: search, read, upload and edit documents, ask questions, and fetch Claude-written summary pages over its JSON API. Carries the API reference and a small Python client with no dependencies. |
 
 ## Install
 
@@ -18,7 +20,8 @@ turn on code execution, then under **Skills** upload the skill's zip. Menu
 names may differ slightly between app versions.
 
 **Claude Code, kept up to date:** this repository is a plugin marketplace
-(`.claude-plugin/marketplace.json`) with all the skills in one plugin:
+(`.claude-plugin/marketplace.json`) with all the skills in one plugin
+(`plugin/`):
 
 ```
 /plugin marketplace add mastifdogo/claudeskills
@@ -28,15 +31,18 @@ names may differ slightly between app versions.
 Then in `/plugin` → Marketplaces → `mastifdogo-skills`, turn on
 auto-update, and every push to `main` reaches Claude Code by itself. (Or
 update by hand: `/plugin marketplace update mastifdogo-skills`.) A new
-skill folder must also be added to the `skills` list in that file.
+skill goes in `plugin/skills/<name>/`, its folder named like its `name`.
 
-**Claude Code, by hand:** copy the skill's folder into `.claude/skills/` in a
+**claude.ai, kept up to date:** in the plugins settings, *Add marketplace*
+`mastifdogo/claudeskills` with *Sync automatically* on.
+
+**Claude Code, by hand:** copy the skill's folder (from `plugin/skills/`) into `.claude/skills/` in a
 repository, or `~/.claude/skills/` for every project.
 
 ## proxmox-lxc-template
 
 ```
-proxmox-lxc-template/
+plugin/skills/proxmox-lxc-template/
   SKILL.md                      what Claude follows
   references/pitfalls.md        what went wrong on a real server, and the fixes
   references/proxmox.md         the host-side commands
