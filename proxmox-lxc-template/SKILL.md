@@ -135,7 +135,8 @@ tested in a chroot: `pg_ctlcluster` instead of `systemctl start`).
 `assets/release.yml` is Ledger's release workflow, made generic. Releasing
 the same way everywhere is the point: read `references/releasing.md` for the
 steps (version number, push, run, watch, check) before the first release.
-It runs by hand with a tag as input (or on a pushed tag) and:
+It runs by hand with a tag as input, on a pushed tag, or on a pushed
+`release/vX.Y.Z` branch (the way for Claude to release by itself) and:
 
 - runs the tests, builds the release tarball, a tarball of the web pages
   alone and `UPDATE.json`, and publishes them with `SHA256SUMS` as a GitHub
@@ -166,6 +167,10 @@ Points that matter:
 - Push the work branch, then `main`; ask the user which version (offer the
   likely next numbers); run the workflow on `main` with that tag:
   `gh api -X POST repos/OWNER/REPO/actions/workflows/release.yml/dispatches -f ref=main -f 'inputs[tag]=vX.Y.Z'`.
+  From a Claude cloud session, which can push branches but not tags and may
+  not start workflows, push a release branch instead and the workflow does
+  the rest: `git push origin origin/main:refs/heads/release/vX.Y.Z`
+  (`release-template/vX.Y.Z` to rebuild the template too).
 - After running it, **check the run finished and the release has the
   assets** (and the `lxc-template` release, if it was rebuilt). A green
   build is not a booted container: say which of the two you checked.

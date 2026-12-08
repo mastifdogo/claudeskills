@@ -6,7 +6,8 @@ name: CI
 
 on:
   push:
-    branches: ['**']
+    # Not the branches that only ask for a release (release.yml tests those).
+    branches: ['**', '!release/**', '!release-template/**']
   pull_request:
 
 permissions:

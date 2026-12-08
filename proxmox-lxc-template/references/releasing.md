@@ -49,6 +49,20 @@ Ask with a selectable question that offers the likely next numbers, e.g.
    ```
    (`gh workflow run release.yml -f tag=v0.28.4` does the same where `gh`'s
    GraphQL commands work. Or Actions → Release → Run workflow.)
+   **Where you can't do either** (a Claude cloud session can push branches,
+   but not tags, and may not be allowed to start a workflow): push a release
+   branch instead. The workflow runs on it, takes the tag from its name,
+   refuses a commit that is not on `main`, creates the tag and the release,
+   and deletes the branch when it is done:
+   ```sh
+   git fetch origin main
+   git push origin origin/main:refs/heads/release/v0.28.4
+   # a release that must rebuild the template:
+   # git push origin origin/main:refs/heads/release-template/v0.28.4
+   ```
+   If the run fails: fix, push to `main`, wait for CI, and push the same
+   branch name again. Don't try other ways around a refused tag push or
+   dispatch; this branch is the agreed one.
 4. **Watch the run** until it finishes:
    ```sh
    gh api 'repos/OWNER/REPO/actions/workflows/release.yml/runs?per_page=1' \
@@ -81,6 +95,7 @@ Ask with a selectable question that offers the likely next numbers, e.g.
 | Rebuild the template? | middle or first number above the newest earlier `vX.Y.Z`, or asked | builds it, checks it with `check-template.py`, renames it to the fixed name, uploads it to the `lxc-template` release (`--latest=false`) |
 | Pages only? | `git diff` since the release before changes nothing outside `WEB_ONLY_PATHS` | keeps that release's server version in `UPDATE.json`, runs only the pages' tests; containers swap the pages without a restart |
 | Pre-release? | a suffix on the tag | `--prerelease`, no template, never a pages-only release |
+| Asked by a branch? | pushed `release/vX.Y.Z` or `release-template/vX.Y.Z` | the tag is the branch's name; the commit must be on `main`; `release-template/` also rebuilds the template; the branch is deleted afterwards |
 | Re-run? | the release exists | `--clobber` the assets, rewrite the notes |
 
 The fixed template name means one link for the docs and Proxmox's
