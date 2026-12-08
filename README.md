@@ -17,7 +17,20 @@ Skills for [Claude](https://claude.ai). Each folder is one skill; the
 turn on code execution, then under **Skills** upload the skill's zip. Menu
 names may differ slightly between app versions.
 
-**Claude Code:** copy the skill's folder into `.claude/skills/` in a
+**Claude Code, kept up to date:** this repository is a plugin marketplace
+(`.claude-plugin/marketplace.json`) with all the skills in one plugin:
+
+```
+/plugin marketplace add mastifdogo/claudeskills
+/plugin install claudeskills@mastifdogo-skills
+```
+
+Then in `/plugin` → Marketplaces → `mastifdogo-skills`, turn on
+auto-update, and every push to `main` reaches Claude Code by itself. (Or
+update by hand: `/plugin marketplace update mastifdogo-skills`.) A new
+skill folder must also be added to the `skills` list in that file.
+
+**Claude Code, by hand:** copy the skill's folder into `.claude/skills/` in a
 repository, or `~/.claude/skills/` for every project.
 
 ## proxmox-lxc-template
