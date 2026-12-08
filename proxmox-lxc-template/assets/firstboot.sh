@@ -97,6 +97,16 @@ cat >/etc/motd <<MOTD
 
 MOTD
 
+# The template may be months old: with the updater (references/updates.md),
+# ask it to install the newest release now. myapp-update.path starts it as
+# soon as the file appears; it waits for the network and tells the app how it
+# went. Delete this if the application doesn't update itself.
+UPDATE_DIR=/var/lib/$APP/update-config
+if [ -d "$UPDATE_DIR" ]; then
+	log "asking the updater to install the newest release"
+	runuser -u "$APP" -- touch "$UPDATE_DIR/run-now" || true
+fi
+
 # Last, so a run that failed part-way is tried again at the next boot.
 mkdir -p "$(dirname "$STATE")"
 date -u +%Y-%m-%dT%H:%M:%SZ >"$STATE"

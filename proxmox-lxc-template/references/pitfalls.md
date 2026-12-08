@@ -235,18 +235,20 @@ value and remove the printing. A size check is not a checksum.
 **Why.** The service user can't (and shouldn't) replace root-owned code or
 restart its own unit.
 
-**Fix.** The application only *names* a version. It writes the release tag
-to a request file in its data directory; a `.path` unit
+**Fix.** The application only *asks*. It writes an empty request file
+(`run-now`) in a directory it owns; a `.path` unit
 (`PathExists=<that file>`) starts a root oneshot that:
 
-1. reads the tag, deletes the request file first (a failing update must
-   not be started over and over), and checks the tag against a strict
-   pattern;
-2. downloads that release itself from the repository named in a root-owned
-   file, never from anything the service wrote, and verifies it against
-   the release's `SHA256SUMS`;
-3. runs the release's own installer (the one path again) and restarts the
-   service.
+1. deletes the request file first (a failing update must not be started
+   over and over);
+2. finds the latest release of the repository named in a root-owned file,
+   never one the service wrote, checks the tag against a strict pattern,
+   downloads it and verifies it against the release's `SHA256SUMS`;
+3. backs up, keeps a copy of the installed program, runs the release's own
+   installer (the one path again), restarts the service, and puts the copy
+   back if the service doesn't answer.
 
-Keep the previous release directory so going back is a symlink change.
-Checking for a new version is separate and only on demand: see pitfall 9.
+The whole method, with a working updater and its units, is in
+`references/updates.md` and `assets/update.*`. Find the latest release
+through github.com's redirect rather than the API, so pitfall 9 doesn't
+apply to it.

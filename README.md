@@ -5,7 +5,7 @@ Skills for [Claude](https://claude.ai). Each folder is one skill; the
 
 | Skill | What it is for |
 |---|---|
-| [`proxmox-lxc-template`](proxmox-lxc-template/) | Package an application as a ready-to-run Proxmox LXC container template: the build script, first-boot setup, publishing from GitHub Actions, and fixing a container that misbehaves. Written from getting a real one running, mistakes included. |
+| [`proxmox-lxc-template`](proxmox-lxc-template/) | Package an application as a ready-to-run Proxmox LXC container template: the build script, first-boot setup, publishing from GitHub Actions, updating itself from GitHub releases, and fixing a container that misbehaves. Written from getting a real one running, mistakes included. |
 | [`ledger-module`](ledger-module/) | Build, change, check and release modules for [Ledger](https://github.com/mastifdogo/Bookeeping), the self-hosted bookkeeping app. |
 | [`ledger-ui`](ledger-ui/) | Small changes to Ledger's own web pages (layout, wording, a toggle, a column) with as little reading as possible: a map of which file is which page, the house style, and two scripts that serve a scratch Ledger and screenshot pages. Such a change ships as a pages-only release, with no restart. |
 | [`quickbooks-to-ledger`](quickbooks-to-ledger/) | Turn QuickBooks exports into a Ledger database dump that can be restored in Ledger. |
@@ -27,10 +27,12 @@ proxmox-lxc-template/
   SKILL.md                      what Claude follows
   references/pitfalls.md        what went wrong on a real server, and the fixes
   references/proxmox.md         the host-side commands
+  references/updates.md         updating from GitHub inside the container (root updater, rollback)
   scripts/build-lxc-template.sh starting point for a template build (mmdebstrap)
   scripts/check-template.py     looks inside a finished template for those mistakes
-  assets/                       first-boot script and units, an app unit, release and
-                                CI workflows, PostgreSQL source and small-container settings
+  assets/                       first-boot script and units, an app unit, the updater and
+                                its units, release and CI workflows, PostgreSQL source and
+                                small-container settings
 ```
 
 `check-template.py` works on any template, whoever built it:

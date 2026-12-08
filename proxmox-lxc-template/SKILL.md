@@ -1,6 +1,6 @@
 ---
 name: proxmox-lxc-template
-description: Build a ready-to-run Proxmox LXC container template (a Debian rootfs .tar.zst with an application, its database and first-boot setup pre-installed), publish it from GitHub Actions, and get a container made from it running. Use when asked to package an app or service as a Proxmox container or CT template, build or fix an LXC template or its build script, set up first-boot provisioning, or debug a container made from such a template (can't log in on the console, service won't start, Tailscale or bind mounts not working, not reachable on the network).
+description: Build a ready-to-run Proxmox LXC container template (a Debian rootfs .tar.zst with an application, its database and first-boot setup pre-installed), publish it from GitHub Actions, have containers update themselves from GitHub releases, and get a container made from it running. Use when asked to package an app or service as a Proxmox container or CT template, build or fix an LXC template or its build script, set up first-boot provisioning or an updater that installs new releases inside the container, or debug a container made from such a template (can't log in on the console, service won't start, Tailscale or bind mounts not working, not reachable on the network).
 ---
 
 # Proxmox LXC templates
@@ -23,6 +23,7 @@ changing a build script**, and again when a container misbehaves.
 | `deploy/<app>.service` | The application's systemd unit (`assets/app.service`) |
 | `.github/workflows/release.yml` | Tests, builds the template, publishes a GitHub Release (`assets/release.yml`) |
 | `.github/workflows/ci.yml` | Builds and checks the template on every push, publishing nothing (`assets/ci.yml`) |
+| `deploy/<app>-update` + `.service`, `.timer`, `.path` | If it updates itself: the root updater that installs new GitHub releases (`assets/update.*`) |
 | docs | How to create a container from it, in the user's words (`references/proxmox.md` has the commands) |
 
 Copy the files from this skill into the application's repository and adapt
@@ -49,8 +50,10 @@ Ask, or read from the repository, before writing anything:
 - **How it is set up**: prefer the application's own web page for
   everything, including choosing the admin password on the first visit, so
   nobody needs the console (pitfall 15). The Proxmox console is text only.
-- **How it updates**: nothing, or an updater inside the container. If it
-  asks GitHub for releases, read pitfall 9; if it installs them, pitfall 18.
+- **How it updates**: nothing, or an updater inside the container that
+  installs new GitHub releases. A template is used for months, so a service
+  people rely on should update itself: see section 5 and
+  `references/updates.md`.
 
 Use the current Debian stable unless told otherwise. Don't add Ubuntu or a
 second suite "for flexibility": each one is another thing to test.
@@ -145,7 +148,31 @@ that matter:
   assets**. A green build is not a booted container: say which of the two
   you checked.
 
-## 5. Getting it running, and when it doesn't
+## 5. Updating from GitHub
+
+Read `references/updates.md` before writing an updater. In short: the app,
+running unprivileged, only writes request files (`run-now`, and `auto`
+holding `on`) into a directory it owns. A root oneshot, started by a `.path`
+unit when `run-now` appears and by a nightly timer, finds the latest release
+through `https://github.com/<repo>/releases/latest` (a redirect, so no API
+rate limit), downloads it and `SHA256SUMS` into a root-only cache, checks
+the checksum, backs up, keeps a copy of the installed program, runs the
+release's own `deploy/install.sh`, restarts the service and rolls back if it
+doesn't answer its health URL. It writes `status.json` for the app to show.
+The repository comes from a root-owned file, never from the app.
+
+- Start from `assets/update.sh` and its three units; the application's
+  installer installs them and the directories, and enables the timer and the
+  path unit. Add them to the build script's `UNITS` and `REQUIRE`.
+- First boot writes `run-now` (`assets/firstboot.sh` does when the update
+  directory exists), so a new container from an old template catches up.
+- Automatic updates are off until switched on in the app, and run at most
+  once a day.
+- Test it against the repository's real releases as the reference
+  describes (scratch paths, fake `systemctl`, a stopped health server for
+  the rollback), and say which cases you ran.
+
+## 6. Getting it running, and when it doesn't
 
 `references/proxmox.md` has the host-side steps: downloading into
 `/var/lib/vz/template/cache`, creating the container (unprivileged, nesting
@@ -164,9 +191,11 @@ the one-time fix for the container they already have (through
 `pct enter <ctid>` on the host, which needs no login), and the fix in the
 build so new containers are right.
 
-## 6. What "done" means
+## 7. What "done" means
 
 - The build script ran (in CI if not locally) and `check-template.py` passes.
+- If it updates itself: the updater was run against real releases (install,
+  up to date, rollback, bad checksum), and the first boot asks for an update.
 - You have said plainly what was tested and what wasn't. You can rarely boot
   the template on a real Proxmox host yourself; if nobody has, say so, and
   list what to look at on the first boot: the console login, `systemctl

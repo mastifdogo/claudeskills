@@ -25,8 +25,10 @@ PACKAGES=(systemd-sysv dbus login iproute2 iputils-ping ifupdown isc-dhcp-client
 PG_VERSION=""
 # Units to enable in the image.
 UNITS=("$APP-firstboot.service" "$APP.service")
+# With the updater (references/updates.md), add: "$APP-update.timer" "$APP-update.path"
 # Files that must exist in the finished image; the build fails if one is missing.
 REQUIRE=(usr/bin/login "usr/local/bin/$APP" "usr/local/sbin/$APP-firstboot")
+# With the updater, add: "usr/local/sbin/$APP-update" "etc/$APP/update-repo"
 # 1 if the application's installer downloads anything (a voice model, a
 # runtime): the image then gets name resolution while the installer runs.
 INSTALL_NEEDS_NETWORK=0
