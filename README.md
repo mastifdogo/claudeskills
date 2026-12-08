@@ -35,7 +35,8 @@ proxmox-lxc-template/
   assets/                       first-boot script and units, an app unit, the updater and
                                 its units, release and CI workflows, PostgreSQL source and
                                 small-container settings
-  assets/ui/                    Ledger's stylesheet (app.css), the sidebar script, and example
+  assets/ui/                    Ledger's stylesheet (app.css), the sidebar script, optional dark
+                                mode (theme.js: System, Light, Dark), and example
                                 Updates and first-visit pages
 ```
 

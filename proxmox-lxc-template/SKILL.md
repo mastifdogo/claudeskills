@@ -195,9 +195,10 @@ The repository comes from a root-owned file, never from the app.
 
 Every container's application looks like Ledger, so they feel like one
 family. Read `references/ui-style.md` and copy `assets/ui/`: `app.css`
-(Ledger's stylesheet with dark mode, as the global stylesheet), `shell.js`,
+(Ledger's stylesheet, as the global stylesheet), `shell.js`, `theme.js`
+(optional dark mode: System, Light or Dark, chosen by the visitor),
 and the two example pages: the frame with a sidebar (whose foot is always
-Settings, Updates, Log out), shown with the Updates page, and the
+Settings, Updates, Theme, Log out), shown with the Updates page, and the
 first-visit page that asks for the admin password. Use its classes and
 colour variables; add no CSS framework, and no literal colours. Look at each
 page at desktop and phone width, light and dark.

@@ -8,6 +8,7 @@
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<title>Updates · myapp</title>
 		<link rel="stylesheet" href="/app.css" />
+		<script src="/theme.js"></script>
 		<script src="/shell.js" defer></script>
 	</head>
 	<body>
@@ -31,6 +32,7 @@
 						<ul class="bottom">
 							<li><a href="/settings" title="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" /><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7 7 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.07-.4.1-.8.1-1.2z" /></svg><span class="label">Settings</span></a></li>
 							<li><a href="/updates" title="Updates" aria-current="page"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v4h-4" /></svg><span class="label">Updates</span></a></li>
+							<li><button class="link theme-toggle" type="button" title="Theme"><svg viewBox="0 0 24 24"></svg><span class="label">Theme</span></button></li>
 							<li><form method="post" action="/logout"><button class="link" type="submit" title="Log out"><svg viewBox="0 0 24 24"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10" /></svg><span class="label">Log out</span></button></form></li>
 						</ul>
 					</div>
@@ -54,6 +56,15 @@
 							<form method="post" action="/updates/check"><button class="primary" type="submit" title="Look for a newer release now and install it">Check now</button></form>
 						</div>
 						<label class="inline"><input type="checkbox" name="auto" /> Install new releases automatically, once a night</label>
+					</div>
+					<!-- Belongs on Settings; shown here so the example has both ways to choose. -->
+					<div class="card">
+						<div class="small muted" id="theme-label">Theme</div>
+						<div class="segmented" role="radiogroup" aria-labelledby="theme-label">
+							<label><input type="radio" name="theme" value="system" /> System</label>
+							<label><input type="radio" name="theme" value="light" /> Light</label>
+							<label><input type="radio" name="theme" value="dark" /> Dark</label>
+						</div>
 					</div>
 					<h2>History</h2>
 					<div class="table-wrap">

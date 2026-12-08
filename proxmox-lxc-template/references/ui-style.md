@@ -8,12 +8,13 @@ moves between them without relearning anything. The kit is in `assets/ui/`:
 |---|---|
 | `app.css` | Ledger's stylesheet: colours, type, forms, buttons, tables, badges, notices, and the frame (sidebar + window) |
 | `shell.js` | The sidebar's collapse button (remembered per browser) and the phone menu |
+| `theme.js` | Optional dark mode: System (follows the device), Light or Dark, chosen by the visitor and remembered per browser |
 | `updates.html` | The frame, showing the **Updates** page every container has |
 | `first-visit.html` | A page without the sidebar: the first visit, where the admin chooses the password |
 
-Copy `app.css` and `shell.js` into the application's static files (served
-as `/app.css` and `/shell.js`), and build its pages from the two examples.
-Replace `myapp` (also in `shell.js`'s storage key). With a framework
+Copy `app.css`, `shell.js` and `theme.js` into the application's static
+files (served from `/`), and build its pages from the two examples.
+Replace `myapp` (also in the storage keys in `shell.js` and `theme.js`). With a framework
 (Svelte, React, server templates) keep `app.css` as the global stylesheet
 and write the same markup; Ledger's own pages are SvelteKit with this CSS.
 Don't add a CSS framework or a component library on top: they bring their
@@ -42,8 +43,8 @@ own look.
 - Each link is a 20px line icon (`viewBox="0 0 24 24"`, stroke only; the CSS
   sets the stroke) and a `<span class="label">`, with a `title` that
   shows when the sidebar is collapsed to icons.
-- **Settings, Updates and Log out sit at the foot**, in that order, in every
-  application.
+- **Settings, Updates, Theme and Log out sit at the foot**, in that order, in
+  every application.
 - Under 760px the sidebar becomes a top bar with a menu button.
 - Sign-in and first-visit pages have no sidebar: `<div class="single"><div class="card">`.
 
@@ -72,6 +73,15 @@ own look.
   `--win-radius`), never literals: dark mode comes from swapping them with
   the system's setting, and a literal colour breaks it. Don't change their
   values per application; the accent blue is the family's.
+- **Dark mode is optional, and the visitor's choice.** Load `theme.js` in
+  `<head>` with no `defer` (so a dark page never flashes white), and offer
+  it as the sidebar's **Theme** button (`button.link.theme-toggle`: System →
+  Light → Dark) and/or radio buttons named `theme` (values `system`,
+  `light`, `dark`) in a `segmented` group on Settings. System is the
+  default and follows the device. It sets `data-theme` on `<html>`; the
+  colours come from the dark blocks in `app.css` (two copies of the same
+  values: change both). An app that wants light only deletes both blocks
+  and `theme.js`. Keep the choice in the browser, not on the server.
 - Type is the system font at 15px. `h1` once per page, `h2` for sections.
 - Wording: plain sentences, sentence case, no jargon. A button says what it
   does ("Check now", "Save and sign in"), and its `title` says it in full.
@@ -91,4 +101,5 @@ own look.
    (`ok` / `error`, or a plain one while running), the installed version and
    last check, **Check now** (writes `run-now`), and the checkbox for
    automatic updates (writes `auto`). See `references/updates.md`.
-4. **Settings**: whatever the application needs, in `card`s.
+4. **Settings**: whatever the application needs, in `card`s, with the
+   Theme choice.

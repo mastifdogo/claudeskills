@@ -28,8 +28,12 @@
 	color-scheme: light;
 }
 
+/* Dark mode is the visitor's choice (theme.js): System (the default, no
+   attribute: follows the device), Light (data-theme="light") or Dark
+   (data-theme="dark") on <html>. The two dark blocks hold the same values:
+   change both. An app that wants no dark mode deletes both and theme.js. */
 @media (prefers-color-scheme: dark) {
-	:root {
+	:root:not([data-theme='light']) {
 		--bg: #0f1216;
 		--surface: #171b21;
 		--text: #e3e7ec;
@@ -46,6 +50,23 @@
 		--row-hover: #1d232b;
 		color-scheme: dark;
 	}
+}
+:root[data-theme='dark'] {
+	--bg: #0f1216;
+	--surface: #171b21;
+	--text: #e3e7ec;
+	--muted: #97a1ad;
+	--border: #2c333c;
+	--accent: #4c8dff;
+	--accent-text: #0b0e12;
+	--ok: #4ac26b;
+	--ok-bg: #13291b;
+	--warn: #d4a72c;
+	--warn-bg: #2b2311;
+	--danger: #ff7b72;
+	--danger-bg: #3a1618;
+	--row-hover: #1d232b;
+	color-scheme: dark;
 }
 
 * {
