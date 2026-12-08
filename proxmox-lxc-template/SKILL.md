@@ -24,7 +24,7 @@ changing a build script**, and again when a container misbehaves.
 | `.github/workflows/release.yml` | Tests, publishes a GitHub Release, rebuilds the template into the fixed `lxc-template` release when the middle number goes up (`assets/release.yml`) |
 | `.github/workflows/ci.yml` | Builds and checks the template on every push, publishing nothing (`assets/ci.yml`) |
 | `deploy/<app>-update` + `.service`, `.timer`, `.path` | If it updates itself: the root updater that installs new GitHub releases (`assets/update.*`) |
-| `static/app.css`, `static/shell.js`, its pages | Ledger's look: the frame, the first-visit and Updates pages (`assets/ui/`) |
+| `static/app.css`, `static/shell.js`, its pages | Ledger's look: the frame, the choose-your-password and Updates pages (`assets/ui/`) |
 | docs | How to create a container from it, in the user's words (`references/proxmox.md` has the commands) |
 
 Copy the files from this skill into the application's repository and adapt
@@ -49,8 +49,10 @@ Ask, or read from the repository, before writing anything:
   needs PostgreSQL's defaults turned down) and cap the service
   (`MemoryMax=`).
 - **How it is set up**: prefer the application's own web page for
-  everything, including choosing the admin password on the first visit, so
-  nobody needs the console (pitfall 15). The Proxmox console is text only.
+  everything except the first password, so the console is needed once, to
+  read it (pitfall 15). First boot generates the admin password into a
+  root-only file; the first sign-in makes the admin choose their own (4
+  characters or more). The Proxmox console is text only.
 - **How it updates**: nothing, or an updater inside the container that
   installs new GitHub releases. A template is used for months, so a service
   people rely on should update itself: see section 5 and
@@ -110,11 +112,12 @@ needing a Proxmox host.
 - generates SSH host keys if Proxmox didn't;
 - creates the database cluster, roles and a random password, written to the
   app's environment file (mode 0640, root and the app's group);
-- creates the first login, unless the application asks for the password on
-  the first visit to its web page (better: then there is nothing to create
-  or to read from a file). If it has to be a known password (so the release
-  notes can state it), the app must **force a change at the first login**;
-  otherwise generate one and write it to a root-only file named in `/etc/motd`;
+- creates the first login with a **generated password**, written to a
+  root-only file named in `/etc/motd`, and marked "must change": the first
+  sign-in asks the admin to choose their own, which needs only 4 characters
+  (`assets/ui/choose-password.html`). Don't let the first visitor to the web
+  page choose the admin password instead: until someone does, anyone who can
+  reach the container could take the account. Never ship a known password;
 - checks the data directory is writable by the service user and says so
   plainly if not (the usual bind-mount ownership mistake);
 - replaces `/etc/motd` with where things are: URL, login, logs, users, and
@@ -199,7 +202,8 @@ family. Read `references/ui-style.md` and copy `assets/ui/`: `app.css`
 (optional dark mode: System, Light or Dark, chosen by the visitor),
 and the two example pages: the frame with a sidebar (whose foot is always
 Settings, Updates, Theme, Log out), shown with the Updates page, and the
-first-visit page that asks for the admin password. Use its classes and
+page that makes the admin choose their own password at the first sign-in
+(the generated one comes from first boot). Use its classes and
 colour variables; add no CSS framework, and no literal colours. Look at each
 page at desktop and phone width, light and dark.
 

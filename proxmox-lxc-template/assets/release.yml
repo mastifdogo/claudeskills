@@ -272,7 +272,8 @@ jobs:
           **SHA-256** and checksum \`$sum\`.
 
           Create an unprivileged container from it with **nesting** on, start it, and open
-          \`http://<container-ip>:8080/\`: the first visit asks you to choose the admin password.
+          \`http://<container-ip>:8080/\`. Sign in as \`admin\` with the password in \`/root/myapp-admin-password\`
+          (\`pct exec <ctid> -- cat /root/myapp-admin-password\`); you are then asked to choose your own.
           NOTES
           assets=(dist/template/"$TEMPLATE_FILE" dist/template/SHA256SUMS)
           if gh release view "$TEMPLATE_TAG" >/dev/null 2>&1; then

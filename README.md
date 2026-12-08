@@ -37,7 +37,7 @@ proxmox-lxc-template/
                                 small-container settings
   assets/ui/                    Ledger's stylesheet (app.css), the sidebar script, optional dark
                                 mode (theme.js: System, Light, Dark), and example
-                                Updates and first-visit pages
+                                Updates and choose-your-password pages
 ```
 
 `check-template.py` works on any template, whoever built it:

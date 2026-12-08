@@ -17,9 +17,10 @@ STATE=/etc/$APP/provisioned
 ENV_FILE=/etc/$APP/$APP.env
 DATA_DIR=/app/data
 ADMIN_USER=admin
-# A known first password lets the release notes say how to log in, but then the
-# application MUST force a change at the first login. If it can't, generate one
-# instead (see below) and tell the admin where it is.
+# Leave empty: a password is generated for each container (see below) and the
+# admin is told where it is. The application MUST force a change at the first
+# sign-in (assets/ui/choose-password.html; the new one needs 4 characters).
+# Never set a known password here: it would be the same in every container.
 FIRST_PASSWORD=""
 
 log() { echo "$APP-firstboot: $*"; }
@@ -57,9 +58,9 @@ SQL
 fi
 
 # --- First login ---------------------------------------------------------------
-# Best, when the application can do it: no password here at all. The first
-# visit to its web page asks for one, and the console just shows the address
-# (see /etc/issue below, and pitfall 15). Then delete this section.
+# A generated password in a root-only file, changed at the first sign-in. Don't
+# replace this with a web page where the first visitor chooses the admin
+# password: until someone does, anyone on the network could (pitfall 15).
 if [ -z "$FIRST_PASSWORD" ]; then
 	FIRST_PASSWORD=$(head -c 12 /dev/urandom | base64 | tr -d '/+=' | cut -c1-14)
 	(umask 077 && printf '%s\n' "$FIRST_PASSWORD" >"/root/$APP-admin-password")

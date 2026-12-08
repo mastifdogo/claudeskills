@@ -192,10 +192,14 @@ people get stuck on.
 **Fix.** Put all setup in the application's own web page, and make the
 console's only job to say where that page is:
 
-- First visit, no password yet: the page asks the visitor to choose the
-  admin password (stored hashed). Then first boot has no password to make,
-  and nothing has to be read from a file. Refuse a second setup once a
-  password exists.
+- The one exception is the first password. First boot generates it into a
+  root-only file and `/etc/motd` says where (`pct exec <ctid> -- cat
+  /root/<app>-admin-password` on the host reads it without logging in). The
+  first sign-in then asks the admin to choose their own (stored hashed; 4
+  characters or more), and the generated one stops working. A page that lets
+  the first visitor choose the admin password needs no console, but until
+  someone uses it anyone who can reach the container can take the account:
+  don't.
 - Keys, tokens and other settings are saved from that page into the
   application's database, not typed into `/etc/<app>/<app>.env`.
 - `/etc/issue` shows the address above the login prompt:

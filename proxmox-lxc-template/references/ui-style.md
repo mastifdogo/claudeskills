@@ -10,7 +10,7 @@ moves between them without relearning anything. The kit is in `assets/ui/`:
 | `shell.js` | The sidebar's collapse button (remembered per browser) and the phone menu |
 | `theme.js` | Optional dark mode: System (follows the device), Light or Dark, chosen by the visitor and remembered per browser |
 | `updates.html` | The frame, showing the **Updates** page every container has |
-| `first-visit.html` | A page without the sidebar: the first visit, where the admin chooses the password |
+| `choose-password.html` | A page without the sidebar: the first sign-in, where the admin replaces the generated password with their own |
 
 Copy `app.css`, `shell.js` and `theme.js` into the application's static
 files (served from `/`), and build its pages from the two examples.
@@ -46,7 +46,7 @@ own look.
 - **Settings, Updates, Theme and Log out sit at the foot**, in that order, in
   every application.
 - Under 760px the sidebar becomes a top bar with a menu button.
-- Sign-in and first-visit pages have no sidebar: `<div class="single"><div class="card">`.
+- Sign-in and choose-your-password pages have no sidebar: `<div class="single"><div class="card">`.
 
 ## Building blocks (don't invent new ones)
 
@@ -94,9 +94,14 @@ own look.
 
 ## The pages every container has
 
-1. **First visit**: choose the admin password (`first-visit.html`), so
-   nobody needs the console or a password from the release notes.
-2. **Sign in**: the same single-card layout.
+1. **Sign in**: a single card. The first password is the one first boot
+   generated into a root-only file (never one from the release notes, and
+   never chosen by whoever visits first).
+2. **Choose your password** (`choose-password.html`): shown after the first
+   sign-in, and nothing else is reachable until it is done. It asks for the
+   current password and the new one twice; the new one needs **at least 4
+   characters**, checked in the page (`minlength="4"`) and on the server.
+   The same page, reached from Settings, changes the password later.
 3. **Updates** (`updates.html`): the notice from `status.json`'s message
    (`ok` / `error`, or a plain one while running), the installed version and
    last check, **Check now** (writes `run-now`), and the checkbox for

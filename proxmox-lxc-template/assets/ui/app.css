@@ -536,7 +536,7 @@ svg.icon {
 	transform: rotate(180deg);
 }
 
-/* A page with no sidebar (sign in, first-visit password): one small window, centred. */
+/* A page with no sidebar (sign in, choose your password): one small window, centred. */
 .single {
 	min-height: 100vh;
 	min-height: 100dvh;
