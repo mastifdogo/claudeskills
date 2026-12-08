@@ -24,7 +24,7 @@ changing a build script**, and again when a container misbehaves.
 | `.github/workflows/release.yml` | Tests, publishes a GitHub Release, rebuilds the template into the fixed `lxc-template` release when the middle number goes up (`assets/release.yml`) |
 | `.github/workflows/ci.yml` | Builds and checks the template on every push, publishing nothing (`assets/ci.yml`) |
 | `deploy/<app>-update` + `.service`, `.timer`, `.path` | If it updates itself: the root updater that installs new GitHub releases (`assets/update.*`) |
-| `static/app.css`, `static/shell.js`, its pages | Ledger's look: the frame, the choose-your-password and Updates pages (`assets/ui/`) |
+| `static/app.css`, `static/shell.js`, its pages | Ledger's look: the frame, the choose-your-password and Updates pages (`assets/ui/`); optional Wallhaven wallpapers (`references/wallpapers.md`) |
 | docs | How to create a container from it, in the user's words (`references/proxmox.md` has the commands) |
 
 Copy the files from this skill into the application's repository and adapt
@@ -211,6 +211,12 @@ page that makes the admin choose their own password at the first sign-in
 (the generated one comes from first boot). Use its classes and
 colour variables; add no CSS framework, and no literal colours. Look at each
 page at desktop and phone width, light and dark.
+
+If the user wants wallpapers behind the pages, read
+`references/wallpapers.md`: the admin finds them on Wallhaven (its public
+API, no key, safe-for-work only), the server downloads them
+(`assets/wallhaven.mjs`), and each visitor picks one on Settings
+(`assets/ui/wallpaper.js`), with the windows partly see-through.
 
 ## 7. Getting it running, and when it doesn't
 

@@ -9,6 +9,7 @@ moves between them without relearning anything. The kit is in `assets/ui/`:
 | `app.css` | Ledger's stylesheet: colours, type, forms, buttons, tables, badges, notices, and the frame (sidebar + window) |
 | `shell.js` | The sidebar's collapse button (remembered per browser) and the phone menu |
 | `theme.js` | Optional dark mode: System (follows the device), Light or Dark, chosen by the visitor and remembered per browser |
+| `wallpaper.js` | Optional wallpaper behind the frame, from wallpapers the admin added from Wallhaven: see `references/wallpapers.md` |
 | `updates.html` | The frame, showing the **Updates** page every container has |
 | `choose-password.html` | A page without the sidebar: the first sign-in, where the admin replaces the generated password with their own |
 
@@ -64,6 +65,7 @@ own look.
 | `segmented` | a choice of two to four, side by side (radio buttons in labels; the chosen one has `on`) |
 | `label` around a field | words above the field; `label.inline` puts a checkbox beside its words |
 | `muted`, `small`, `mono`, `empty` | quieter text, smaller text, versions and codes, "nothing here yet" |
+| `walls` of `button.wall` | picture tiles (wallpapers); the chosen one has `aria-pressed="true"`, a `<span class="tag">` labels it |
 
 ## Rules
 
@@ -82,6 +84,13 @@ own look.
   colours come from the dark blocks in `app.css` (two copies of the same
   values: change both). An app that wants light only deletes both blocks
   and `theme.js`. Keep the choice in the browser, not on the server.
+- **A wallpaper is optional, and the visitor's choice**, like the theme.
+  Only if the user asks for it: `references/wallpapers.md` has the
+  Wallhaven API, the server rules (the browser sends an id, never a URL;
+  downloads only from Wallhaven's hosts; files kept on this server), the
+  admin's Wallpapers page and the Settings picker. `wallpaper.js` loads in
+  `<head>` with no `defer`, after `theme.js`, and sets `data-wallpaper`;
+  the windows turn see-through by the visitor's opacity (`--win`).
 - Type is the system font at 15px. `h1` once per page, `h2` for sections.
 - Wording: plain sentences, sentence case, no jargon. A button says what it
   does ("Check now", "Save and sign in"), and its `title` says it in full.
@@ -107,4 +116,4 @@ own look.
    last check, **Check now** (writes `run-now`), and the checkbox for
    automatic updates (writes `auto`). See `references/updates.md`.
 4. **Settings**: whatever the application needs, in `card`s, with the
-   Theme choice.
+   Theme choice (and the Wallpaper choice, when the app has wallpapers).
