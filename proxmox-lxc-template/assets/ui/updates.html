@@ -1,0 +1,72 @@
+<!doctype html>
+<!-- The frame every page uses, showing the Updates page each container has
+     (references/updates.md: it writes run-now and auto, and reads status.json).
+     Replace "myapp", the links and the sample status with the application's own. -->
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Updates · myapp</title>
+		<link rel="stylesheet" href="/app.css" />
+		<script src="/shell.js" defer></script>
+	</head>
+	<body>
+		<div class="shell">
+			<aside class="sidebar">
+				<nav aria-label="Main">
+					<div class="top">
+						<a class="brand" href="/"><span class="brand-full">myapp</span><span class="brand-short">m</span></a>
+						<button class="icon-button collapse-toggle" type="button" aria-label="Collapse the sidebar" title="Collapse the sidebar to icons">
+							<svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6" /></svg>
+						</button>
+						<button class="icon-button menu-toggle" type="button" aria-label="Menu" title="Show the menu" aria-expanded="false">
+							<svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+						</button>
+					</div>
+					<div class="links">
+						<ul>
+							<li><a href="/" title="Dashboard"><svg viewBox="0 0 24 24"><path d="M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-3H4zM14 7h6V4h-6z" /></svg><span class="label">Dashboard</span></a></li>
+							<li><a href="/items" title="Items"><svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" /></svg><span class="label">Items</span></a></li>
+						</ul>
+						<ul class="bottom">
+							<li><a href="/settings" title="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" /><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7 7 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.07-.4.1-.8.1-1.2z" /></svg><span class="label">Settings</span></a></li>
+							<li><a href="/updates" title="Updates" aria-current="page"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v4h-4" /></svg><span class="label">Updates</span></a></li>
+							<li><form method="post" action="/logout"><button class="link" type="submit" title="Log out"><svg viewBox="0 0 24 24"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10" /></svg><span class="label">Log out</span></button></form></li>
+						</ul>
+					</div>
+				</nav>
+			</aside>
+			<div class="window">
+				<main>
+					<h1>Updates</h1>
+					<div class="notice ok">Up to date: version v1.4.2 is the newest release.</div>
+					<div class="card">
+						<div class="toolbar">
+							<div>
+								<div class="small muted">Installed</div>
+								<div class="mono">v1.4.2</div>
+							</div>
+							<div>
+								<div class="small muted">Last checked</div>
+								<div>Today at 03:12</div>
+							</div>
+							<span class="spacer"></span>
+							<form method="post" action="/updates/check"><button class="primary" type="submit" title="Look for a newer release now and install it">Check now</button></form>
+						</div>
+						<label class="inline"><input type="checkbox" name="auto" /> Install new releases automatically, once a night</label>
+					</div>
+					<h2>History</h2>
+					<div class="table-wrap">
+						<table>
+							<thead><tr><th>Date</th><th>Version</th><th>Result</th></tr></thead>
+							<tbody>
+								<tr><td>2026-12-01</td><td class="mono">v1.4.2</td><td><span class="badge ok">Installed</span></td></tr>
+								<tr><td>2026-11-20</td><td class="mono">v1.4.1</td><td><span class="badge danger">Rolled back</span> <span class="small muted">It didn't answer after restarting.</span></td></tr>
+							</tbody>
+						</table>
+					</div>
+				</main>
+			</div>
+		</div>
+	</body>
+</html>

@@ -1,0 +1,94 @@
+# The web pages: Ledger's look
+
+Every application packaged with this skill gets the same look as Ledger
+(mastifdogo/Bookeeping), so someone running several of these containers
+moves between them without relearning anything. The kit is in `assets/ui/`:
+
+| File | What it is |
+|---|---|
+| `app.css` | Ledger's stylesheet: colours, type, forms, buttons, tables, badges, notices, and the frame (sidebar + window) |
+| `shell.js` | The sidebar's collapse button (remembered per browser) and the phone menu |
+| `updates.html` | The frame, showing the **Updates** page every container has |
+| `first-visit.html` | A page without the sidebar: the first visit, where the admin chooses the password |
+
+Copy `app.css` and `shell.js` into the application's static files (served
+as `/app.css` and `/shell.js`), and build its pages from the two examples.
+Replace `myapp` (also in `shell.js`'s storage key). With a framework
+(Svelte, React, server templates) keep `app.css` as the global stylesheet
+and write the same markup; Ledger's own pages are SvelteKit with this CSS.
+Don't add a CSS framework or a component library on top: they bring their
+own look.
+
+## The frame
+
+```html
+<div class="shell">
+  <aside class="sidebar"><nav>
+    <div class="top">brand · collapse button · menu button (phones)</div>
+    <div class="links">
+      <ul> the application's pages </ul>
+      <ul class="bottom"> Settings · Updates · Log out </ul>
+    </div>
+  </nav></aside>
+  <div class="window"><main> the page </main></div>
+</div>
+```
+
+- The sidebar and the page are rounded windows (`--win-radius`) with a small
+  gap (`--win-gap`) between them, filling the screen. A long page scrolls
+  inside its window, so the sidebar's foot stays in view.
+- The current page's link has `aria-current="page"` (bold, an accent bar on
+  its left).
+- Each link is a 20px line icon (`viewBox="0 0 24 24"`, stroke only; the CSS
+  sets the stroke) and a `<span class="label">`, with a `title` that
+  shows when the sidebar is collapsed to icons.
+- **Settings, Updates and Log out sit at the foot**, in that order, in every
+  application.
+- Under 760px the sidebar becomes a top bar with a menu button.
+- Sign-in and first-visit pages have no sidebar: `<div class="single"><div class="card">`.
+
+## Building blocks (don't invent new ones)
+
+| Class | Use |
+|---|---|
+| `card` | a white panel around a group of things |
+| `toolbar` | a row of controls; `<span class="spacer">` pushes the rest right |
+| `grid` | tiles that wrap, at least 260px wide |
+| `button` / `primary` / `danger` / `link` | a link styled as a button / the one main action / deleting / a button styled as a link |
+| `icon-button` | an icon alone: give it `aria-label` and `title` |
+| `table-wrap` around a `table` | every list; it scrolls sideways on a phone instead of the page |
+| `num`, `neg` | right-aligned numbers in a cell; a negative one in red |
+| `badge` + `ok` / `warn` / `danger` | a short status in a row |
+| `notice` + `ok` / `warn` / `error` | a sentence about the whole page (saved, failed, needs attention) |
+| `segmented` | a choice of two to four, side by side (radio buttons in labels; the chosen one has `on`) |
+| `label` around a field | words above the field; `label.inline` puts a checkbox beside its words |
+| `muted`, `small`, `mono`, `empty` | quieter text, smaller text, versions and codes, "nothing here yet" |
+
+## Rules
+
+- **Colours and sizes are the variables** (`--bg`, `--surface`, `--text`,
+  `--muted`, `--border`, `--accent`, `--accent-text`, `--ok(-bg)`,
+  `--warn(-bg)`, `--danger(-bg)`, `--row-hover`, `--radius`, `--win-gap`,
+  `--win-radius`), never literals: dark mode comes from swapping them with
+  the system's setting, and a literal colour breaks it. Don't change their
+  values per application; the accent blue is the family's.
+- Type is the system font at 15px. `h1` once per page, `h2` for sections.
+- Wording: plain sentences, sentence case, no jargon. A button says what it
+  does ("Check now", "Save and sign in"), and its `title` says it in full.
+  An error says what happened and what to do.
+- A choice about how a page looks (collapsed, sort order) is remembered in
+  the browser: `localStorage` under `<app>.<page>.<what>`, inside
+  `try`/`catch`.
+- One `primary` button per form or page.
+- Look at each page at 1280px and 390px, light and dark, before shipping.
+
+## The pages every container has
+
+1. **First visit**: choose the admin password (`first-visit.html`), so
+   nobody needs the console or a password from the release notes.
+2. **Sign in**: the same single-card layout.
+3. **Updates** (`updates.html`): the notice from `status.json`'s message
+   (`ok` / `error`, or a plain one while running), the installed version and
+   last check, **Check now** (writes `run-now`), and the checkbox for
+   automatic updates (writes `auto`). See `references/updates.md`.
+4. **Settings**: whatever the application needs, in `card`s.

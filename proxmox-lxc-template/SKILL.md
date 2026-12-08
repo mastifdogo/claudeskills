@@ -1,6 +1,6 @@
 ---
 name: proxmox-lxc-template
-description: Build a ready-to-run Proxmox LXC container template (a Debian rootfs .tar.zst with an application, its database and first-boot setup pre-installed), publish it from GitHub Actions, have containers update themselves from GitHub releases, and get a container made from it running. Use when asked to package an app or service as a Proxmox container or CT template, build or fix an LXC template or its build script, set up first-boot provisioning or an updater that installs new releases inside the container, or debug a container made from such a template (can't log in on the console, service won't start, Tailscale or bind mounts not working, not reachable on the network).
+description: Build a ready-to-run Proxmox LXC container template (a Debian rootfs .tar.zst with an application, its database and first-boot setup pre-installed), publish it from GitHub Actions, have containers update themselves from GitHub releases, and get a container made from it running, with Ledger's release process and Ledger's web look so every such container works and looks alike. Use when asked to package an app or service as a Proxmox container or CT template, build or fix an LXC template or its build script, set up first-boot provisioning or an updater that installs new releases inside the container, push or tag a release of such an app, style its web pages, or debug a container made from such a template (can't log in on the console, service won't start, Tailscale or bind mounts not working, not reachable on the network).
 ---
 
 # Proxmox LXC templates
@@ -21,9 +21,10 @@ changing a build script**, and again when a container misbehaves.
 | `deploy/lxc-template/build-lxc-template.sh` | Builds the template with `mmdebstrap` (start from `scripts/build-lxc-template.sh`) |
 | `deploy/lxc-template/<app>-firstboot.sh` + `.service` | Runs once in each new container: database, secrets, first login (`assets/firstboot.*`) |
 | `deploy/<app>.service` | The application's systemd unit (`assets/app.service`) |
-| `.github/workflows/release.yml` | Tests, builds the template, publishes a GitHub Release (`assets/release.yml`) |
+| `.github/workflows/release.yml` | Tests, publishes a GitHub Release, rebuilds the template into the fixed `lxc-template` release when the middle number goes up (`assets/release.yml`) |
 | `.github/workflows/ci.yml` | Builds and checks the template on every push, publishing nothing (`assets/ci.yml`) |
 | `deploy/<app>-update` + `.service`, `.timer`, `.path` | If it updates itself: the root updater that installs new GitHub releases (`assets/update.*`) |
+| `static/app.css`, `static/shell.js`, its pages | Ledger's look: the frame, the first-visit and Updates pages (`assets/ui/`) |
 | docs | How to create a container from it, in the user's words (`references/proxmox.md` has the commands) |
 
 Copy the files from this skill into the application's repository and adapt
@@ -126,27 +127,45 @@ needing a Proxmox host.
 It must be safe to run twice and must work without systemd (so it can be
 tested in a chroot: `pg_ctlcluster` instead of `systemctl start`).
 
-## 4. Publish from GitHub Actions
+## 4. Publish from GitHub Actions, and push a release
 
-`assets/release.yml` is a workflow that runs on a version tag or by hand
-with a tag as input: tests, release tarball, template, `SHA256SUMS`, GitHub
-Release with notes that give the exact `wget` and checksum lines. Points
-that matter:
+`assets/release.yml` is Ledger's release workflow, made generic. Releasing
+the same way everywhere is the point: read `references/releasing.md` for the
+steps (version number, push, run, watch, check) before the first release.
+It runs by hand with a tag as input (or on a pushed tag) and:
+
+- runs the tests, builds the release tarball, a tarball of the web pages
+  alone and `UPDATE.json`, and publishes them with `SHA256SUMS` as a GitHub
+  Release. A tag with a suffix (`v1.2.3-rc.1`) is a pre-release; a re-run
+  replaces the assets instead of failing.
+- **rebuilds the template only when the middle (or first) number goes up**,
+  or when asked, and publishes it into one fixed release, `lxc-template`,
+  under a name without a version (`debian-13-<app>_amd64.tar.zst`), marked
+  never-latest. Its link never changes; a container made from it installs
+  the newest release on first boot through the updater (section 5). An app
+  without an updater must rebuild the template on every release instead.
+- **notices a release that changes only the web pages** (nothing outside
+  `WEB_ONLY_PATHS` since the release before): it keeps the earlier server
+  version in `UPDATE.json` and runs only the pages' tests, and the updater
+  swaps the pages without a backup or restart. Such a release raises only
+  the last number.
+
+Points that matter:
 
 - Install `mmdebstrap` and the **target suite's** `debian-archive-keyring`
   from deb.debian.org (checksummed), not from the runner's Ubuntu mirrors:
   the runner's keyring doesn't know a new Debian release's keys.
 - Run the app's tests against the same database version the template ships,
   and install matching client tools if the tests call them.
-- A tag with a suffix (`v1.2.3-rc.1`) is published as a pre-release. A
-  re-run replaces the assets instead of failing.
-- **Build the template on every push too** (`assets/ci.yml`), and tag only
-  a green commit. Otherwise the tag is the first real build, and a failed
-  tag can't be fixed by re-running it (pitfall 16). Expect the first CI
-  build of a new template to fail on something: read the log, fix, push.
-- After triggering it, **check the run finished and the release has the
-  assets**. A green build is not a booted container: say which of the two
-  you checked.
+- **Build the template on every push too** (`assets/ci.yml`), and release
+  only a green commit. Otherwise the release is the first real build, and a
+  failed one can't be fixed by re-running it (pitfall 16).
+- Push the work branch, then `main`; ask the user which version (offer the
+  likely next numbers); run the workflow on `main` with that tag:
+  `gh api -X POST repos/OWNER/REPO/actions/workflows/release.yml/dispatches -f ref=main -f 'inputs[tag]=vX.Y.Z'`.
+- After running it, **check the run finished and the release has the
+  assets** (and the `lxc-template` release, if it was rebuilt). A green
+  build is not a booted container: say which of the two you checked.
 
 ## 5. Updating from GitHub
 
@@ -172,7 +191,18 @@ The repository comes from a root-owned file, never from the app.
   describes (scratch paths, fake `systemctl`, a stopped health server for
   the rollback), and say which cases you ran.
 
-## 6. Getting it running, and when it doesn't
+## 6. The web pages: Ledger's look
+
+Every container's application looks like Ledger, so they feel like one
+family. Read `references/ui-style.md` and copy `assets/ui/`: `app.css`
+(Ledger's stylesheet with dark mode, as the global stylesheet), `shell.js`,
+and the two example pages: the frame with a sidebar (whose foot is always
+Settings, Updates, Log out), shown with the Updates page, and the
+first-visit page that asks for the admin password. Use its classes and
+colour variables; add no CSS framework, and no literal colours. Look at each
+page at desktop and phone width, light and dark.
+
+## 7. Getting it running, and when it doesn't
 
 `references/proxmox.md` has the host-side steps: downloading into
 `/var/lib/vz/template/cache`, creating the container (unprivileged, nesting
@@ -191,7 +221,7 @@ the one-time fix for the container they already have (through
 `pct enter <ctid>` on the host, which needs no login), and the fix in the
 build so new containers are right.
 
-## 7. What "done" means
+## 8. What "done" means
 
 - The build script ran (in CI if not locally) and `check-template.py` passes.
 - If it updates itself: the updater was run against real releases (install,
@@ -200,5 +230,9 @@ build so new containers are right.
   the template on a real Proxmox host yourself; if nobody has, say so, and
   list what to look at on the first boot: the console login, `systemctl
   status <app>-firstboot <app>`, the web page.
+- Its pages use `assets/ui/` and were looked at in light and dark, desktop
+  and phone.
+- A release was pushed as `references/releasing.md` says, and the release
+  (and template release) checked for its assets.
 - The docs tell someone who has never seen the repository how to get from
   the release page to a logged-in application.

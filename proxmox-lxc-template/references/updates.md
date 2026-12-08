@@ -120,3 +120,13 @@ carries an `UPDATE.json` naming the server version the pages go with and a
 small archive of them, and when the installed server is that version the
 updater swaps the pages without a backup or restart. Worth it only when
 web-only releases are frequent; otherwise every release is a full update.
+
+`assets/release.yml` already publishes both (`<app>-web-<tag>.tar.gz` and
+`UPDATE.json`) beside the full tarball. `assets/update.sh` ignores them and
+always does a full update, which stays correct, since every release has the
+full tarball. To take the short path, have the updater read `UPDATE.json`
+first: when its `server` equals the installed server version, check the web
+tarball against `SHA256SUMS`, unpack it beside the current pages, swap them
+in with one `mv`, and write the new version, without backup or restart.
+Ledger's own updater (`backend/src/updater.ts` in mastifdogo/Bookeeping)
+does this.

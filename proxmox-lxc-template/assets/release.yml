@@ -1,15 +1,39 @@
 # Builds the application and its Proxmox LXC template and publishes them as a
-# GitHub Release. A starting point: replace "myapp" and the build and test
-# steps with the application's own.
+# GitHub Release. Ledger's release workflow (mastifdogo/Bookeeping), made
+# generic: replace "myapp" and the build and test steps with the application's
+# own. How to run it and check it: references/releasing.md.
 #
-# Run it by pushing a version tag (git tag v1.2.3 && git push origin v1.2.3),
-# or from the Actions tab: Release → Run workflow → enter a tag (it is created
-# on the selected branch's latest commit).
+# Run it from the Actions tab (Release → Run workflow → a tag such as v1.2.3;
+# the tag is created on the selected branch's latest commit), through the API
+#   gh api -X POST repos/OWNER/REPO/actions/workflows/release.yml/dispatches \
+#     -f ref=main -f 'inputs[tag]=v1.2.3'
+# or by pushing a tag (git tag v1.2.3 && git push origin v1.2.3).
 #
 # Release assets:
-#   myapp-<tag>-linux-amd64.tar.gz         the application and its deploy scripts
-#   debian-13-myapp_<tag>_amd64.tar.zst    Proxmox CT template
+#   myapp-<tag>-linux-amd64.tar.gz   the application, its runtime and deploy scripts
+#   myapp-web-<tag>.tar.gz           the web pages alone
+#   UPDATE.json                      which server release the pages go with
 #   SHA256SUMS
+#
+# A release that changes only the web pages (WEB_ONLY_PATHS below) keeps the
+# server version of the release before it; the updater in a container on that
+# server then swaps just the pages: no backup, no install script, no restart.
+# The server's tests are skipped, since that server is already released and
+# tested. Anything else changed means a full release and a full update.
+# An app with no separate web build: delete the "only the pages" step, the
+# web tarball and UPDATE.json, and always run the full tests.
+#
+# The CT template is NOT rebuilt for every release. It lives in one fixed
+# release, `lxc-template`, under a name that never changes
+# (debian-13-myapp_amd64.tar.zst), so its download link never changes either,
+# and a container made from it installs the latest release on first boot
+# through the updater (references/updates.md). It is rebuilt automatically when
+# a release raises the middle (or first) number, e.g. v1.4.3 -> v1.5.0, and
+# not for fixes (v1.5.0 -> v1.5.1) or pre-releases. Tick "Rebuild the LXC
+# template" for any other release that changes the image itself (the build
+# script, its packages, the database's major version, the Debian release).
+# Without an updater, a container keeps what the template had: then rebuild
+# the template on every release instead (set build=true below).
 name: Release
 
 on:
@@ -21,6 +45,17 @@ on:
         description: 'Release tag to create, e.g. v1.2.3 (a tag with a suffix, such as v1.2.3-rc.1, is published as a pre-release)'
         required: true
         type: string
+      template:
+        description: 'Rebuild the LXC template even if this release does not raise the middle number (it is rebuilt automatically when it does)'
+        required: false
+        default: false
+        type: boolean
+      suite:
+        description: 'Debian release the container template is built on'
+        required: false
+        default: trixie
+        type: choice
+        options: [trixie, bookworm]
 
 permissions:
   contents: write # create the release and upload assets
@@ -31,11 +66,15 @@ concurrency:
 
 jobs:
   release:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
+      APP: myapp
       VERSION: ${{ inputs.tag || github.ref_name }}
-      SUITE: trixie # the Debian release the template is built on
+      SUITE: ${{ inputs.suite || 'trixie' }} # Debian 13 unless told otherwise
+      TEMPLATE_TAG: lxc-template
+      # Paths a pages-only release may change (an extended regex on paths).
+      WEB_ONLY_PATHS: '^(frontend/|docs/|README\.md$|CLAUDE\.md$|\.claude/|backend/test/)'
     # Test against the same database version the template ships.
     # services:
     #   postgres:
@@ -53,11 +92,66 @@ jobs:
             exit 1
           fi
 
+      - name: Find the release before this one
+        # The newest earlier vX.Y.Z tag (pre-releases don't count), or nothing.
+        run: |
+          set -euo pipefail
+          prev=$(git ls-remote --tags --refs origin 'v*' | sed 's|.*refs/tags/||' \
+            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | grep -vxF "$VERSION" | sort -V | tail -n 1 || true)
+          echo "Release before this one: ${prev:-none}"
+          echo "PREV=$prev" >> "$GITHUB_ENV"
+
+      - name: Decide whether to rebuild the LXC template
+        id: template
+        # When asked, or when this release raises the middle (or first) number
+        # over the release before it. Pre-releases only when asked.
+        env:
+          ASKED: ${{ inputs.template && 'true' || 'false' }}
+        run: |
+          set -euo pipefail
+          build=$ASKED
+          if [ "$build" != true ] && [[ "$VERSION" != *-* ]]; then
+            if [ -z "$PREV" ]; then
+              build=true
+            else
+              minor() { echo "$1" | sed -E 's/^v([0-9]+)\.([0-9]+)\..*/\1 \2/'; }
+              read -r nmaj nmin < <(minor "$VERSION")
+              read -r pmaj pmin < <(minor "$PREV")
+              if (( nmaj > pmaj || (nmaj == pmaj && nmin > pmin) )); then build=true; fi
+            fi
+          fi
+          echo "Rebuild the LXC template: $build"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+
+      - name: Decide whether only the pages changed
+        id: kind
+        run: |
+          set -euo pipefail
+          server=$VERSION
+          ui_only=false
+          if [[ "$VERSION" != *-* ]] && [ -n "$PREV" ] \
+            && git fetch --quiet --depth=1 origin "refs/tags/$PREV:refs/tags/$PREV"; then
+            other=$(git diff --name-only "$PREV" HEAD | grep -vE "$WEB_ONLY_PATHS" || true)
+            if [ -z "$other" ]; then
+              ui_only=true
+              # The server the release before it goes with (itself, when it doesn't say).
+              base="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$PREV"
+              server=$(curl -fsSL --retry 3 "$base/UPDATE.json" 2>/dev/null \
+                | sed -nE 's/.*"server":"(v[0-9]+\.[0-9]+\.[0-9]+)".*/\1/p' || true)
+              [ -n "$server" ] || server=$PREV
+            else
+              echo "Changed outside the pages since $PREV:"; echo "$other" | head -n 20
+            fi
+          fi
+          echo "Pages only: $ui_only; server version: $server"
+          echo "ui_only=$ui_only" >> "$GITHUB_OUTPUT"
+          echo "SERVER_VERSION=$server" >> "$GITHUB_ENV"
+
       - name: Install image build tools
-        # mmdebstrap and Debian's archive keyring come straight from Debian's
-        # servers, checksummed. The runner's own (Ubuntu) keyring doesn't know
-        # a new Debian release's signing keys, so the keyring is taken from
-        # the release being built.
+        if: steps.template.outputs.build == 'true'
+        # mmdebstrap and the TARGET suite's archive keyring come straight from
+        # Debian's servers, checksummed. The runner's own (Ubuntu) keyring
+        # doesn't know a new Debian release's signing keys.
         timeout-minutes: 10
         run: |
           set -euo pipefail
@@ -79,55 +173,66 @@ jobs:
           command -v zstd >/dev/null
           mmdebstrap --version
 
-      - name: Test
-        run: make test # the application's own tests; the release stops here if they fail
+      - name: Build the release tarballs
+        # → dist/$APP-$VERSION-linux-amd64.tar.gz, dist/$APP-web-$VERSION.tar.gz and
+        #   dist/UPDATE.json: {"version":"<tag>","server":"<SERVER_VERSION>","web":"<web tarball>"}
+        run: make release VERSION="$VERSION" SERVER_VERSION="$SERVER_VERSION"
 
-      - name: Build the release tarball
-        run: make release VERSION="$VERSION" # → dist/myapp-$VERSION-linux-amd64.tar.gz
+      - name: Full tests
+        if: steps.kind.outputs.ui_only != 'true'
+        run: make test # the application's own; add integration tests against the service above
+
+      - name: The pages' tests
+        if: steps.kind.outputs.ui_only == 'true'
+        run: cd frontend && npm run check && npm test
 
       - name: Build the LXC template
+        if: steps.template.outputs.build == 'true'
         run: |
+          set -euo pipefail
+          mkdir -p dist/template
           sudo deploy/lxc-template/build-lxc-template.sh \
-            --suite "$SUITE" --version "$VERSION" \
-            --release "dist/myapp-$VERSION-linux-amd64.tar.gz"
+            --suite "$SUITE" --version "$VERSION" --out dist/template \
+            --release "dist/$APP-$VERSION-linux-amd64.tar.gz"
           sudo chown -R "$(id -u):$(id -g)" dist
-
-      - name: Check the template
-        # Catches an image nobody could log in to, or one with shared secrets,
-        # before it is published. Keep check-template.py in the repository.
-        run: |
+          # Catches an image nobody could log in to, or one with shared secrets,
+          # before it is published. Keep check-template.py in the repository.
           pip install --quiet zstandard
-          python3 deploy/lxc-template/check-template.py dist/debian-*-myapp_"$VERSION"_amd64.tar.zst --require usr/local/bin/myapp
+          python3 deploy/lxc-template/check-template.py dist/template/*_"$VERSION"_amd64.tar.zst \
+            --require "usr/local/bin/$APP"
+          # The same file name every time, so its download URL never changes.
+          cd dist/template
+          built=$(ls ./*-"$APP"_"$VERSION"_amd64.tar.zst)
+          stable=$(basename "$built" | sed "s/_${VERSION}_/_/")
+          mv "$built" "$stable"
+          sha256sum -- "$stable" > SHA256SUMS
+          cat SHA256SUMS
+          echo "TEMPLATE_FILE=$stable" >> "$GITHUB_ENV"
 
       - name: Checksums
-        run: cd dist && sha256sum myapp-"$VERSION"-linux-amd64.tar.gz debian-*-myapp_"$VERSION"_amd64.tar.zst > SHA256SUMS && cat SHA256SUMS
+        working-directory: dist
+        run: |
+          sha256sum -- "$APP-$VERSION-linux-amd64.tar.gz" "$APP-web-$VERSION.tar.gz" > SHA256SUMS
+          cat UPDATE.json SHA256SUMS
 
       - name: Release notes
         run: |
-          base="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$VERSION"
-          tpl=$(cd dist && ls debian-*-myapp_"$VERSION"_amd64.tar.zst)
-          sum=$(awk -v f="$tpl" '$2 == f { print $1 }' dist/SHA256SUMS)
-          cat > notes.md <<EOF
+          tpl="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TEMPLATE_TAG"
+          cat > notes.md <<NOTES
           ## Proxmox LXC template
 
-          On the Proxmox host (as root):
-
-          \`\`\`sh
-          wget -P /var/lib/vz/template/cache $base/$tpl
-          echo "$sum  /var/lib/vz/template/cache/$tpl" | sha256sum -c
-          \`\`\`
-
-          Create an unprivileged container from it with **nesting** on, set a root
-          password in the wizard, start it, and open \`http://<container-ip>:8080/\`.
-          The first login is shown in the container's login message.
-          EOF
+          The container template is not rebuilt for every release: download it from
+          [the LXC template release]($tpl). A container made from it installs this
+          release (or whatever is newest) on its first boot. Existing containers update
+          from the **Updates** page.
+          NOTES
           cat notes.md
 
       - name: Publish the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          assets=(dist/myapp-"$VERSION"-linux-amd64.tar.gz dist/debian-*-myapp_"$VERSION"_amd64.tar.zst dist/SHA256SUMS)
+          assets=(dist/"$APP-$VERSION"-linux-amd64.tar.gz dist/"$APP-web-$VERSION".tar.gz dist/UPDATE.json dist/SHA256SUMS)
           if gh release view "$VERSION" >/dev/null 2>&1; then
             # A re-run: replace the assets, keep the release.
             gh release upload "$VERSION" "${assets[@]}" --clobber
@@ -136,5 +241,44 @@ jobs:
             prerelease=()
             [[ "$VERSION" == *-* ]] && prerelease=(--prerelease)
             gh release create "$VERSION" "${assets[@]}" \
-              --title "myapp $VERSION" --notes-file notes.md --target "$GITHUB_SHA" "${prerelease[@]}"
+              --title "$APP $VERSION" --notes-file notes.md --target "$GITHUB_SHA" "${prerelease[@]}"
+          fi
+
+      - name: Publish the LXC template
+        # Into the fixed `lxc-template` release, which must never become the
+        # "latest" release: the updater installs whatever that one is.
+        if: steps.template.outputs.build == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TEMPLATE_TAG/$TEMPLATE_FILE"
+          sum=$(awk '{ print $1 }' dist/template/SHA256SUMS)
+          debian="Debian $([ "$SUITE" = trixie ] && echo 13 || echo 12)"
+          cat > template-notes.md <<NOTES
+          ## Proxmox LXC template ($debian)
+
+          This file keeps the same name and URL from one release to the next. It was last
+          built with $APP $VERSION on $(date -u +%Y-%m-%d); a container made from it installs
+          the latest release on its first boot (watch it on the **Updates** page).
+
+          On the Proxmox host (as root):
+
+          \`\`\`sh
+          wget -O /var/lib/vz/template/cache/$TEMPLATE_FILE $url
+          echo "$sum  /var/lib/vz/template/cache/$TEMPLATE_FILE" | sha256sum -c
+          \`\`\`
+
+          Or **local → CT Templates → Download from URL** with \`$url\`, hash algorithm
+          **SHA-256** and checksum \`$sum\`.
+
+          Create an unprivileged container from it with **nesting** on, start it, and open
+          \`http://<container-ip>:8080/\`: the first visit asks you to choose the admin password.
+          NOTES
+          assets=(dist/template/"$TEMPLATE_FILE" dist/template/SHA256SUMS)
+          if gh release view "$TEMPLATE_TAG" >/dev/null 2>&1; then
+            gh release upload "$TEMPLATE_TAG" "${assets[@]}" --clobber
+            gh release edit "$TEMPLATE_TAG" --notes-file template-notes.md --latest=false
+          else
+            gh release create "$TEMPLATE_TAG" "${assets[@]}" --latest=false \
+              --title "$APP LXC template" --notes-file template-notes.md --target "$GITHUB_SHA"
           fi
