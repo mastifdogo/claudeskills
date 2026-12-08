@@ -1,6 +1,6 @@
 ---
-name: docwiki-api
-description: Build or fix a program that talks to DMS (formerly called DocWiki), the self-hosted document archive (mastifdogo/DMS) that OCRs scans and serves them over a JSON API at /api/v1. Use whenever another server, container, script or app needs to search, read, upload or edit DMS documents, show scans or page images, ask DMS questions answered by Claude, or fetch Claude-written summary pages. Typical cases are the separate wiki, a dashboard, a bot, a sync or backup job, a scanner upload script. Also use when debugging such a client (401, 403, 429, 503, certificate not trusted, missing citations, local_only handling) or when the task mentions a DMS or DocWiki token (dwk_...), [[doc:123]] citations, or "the document archive API".
+name: dms-api
+description: Build or fix a program that talks to DMS, the self-hosted document archive (mastifdogo/DMS) that OCRs scans and serves them over a JSON API at /api/v1. Use whenever another server, container, script or app needs to search, read, upload or edit DMS documents, show scans or page images, ask DMS questions answered by Claude, or fetch Claude-written summary pages. Typical cases are the separate wiki, a dashboard, a bot, a sync or backup job, a scanner upload script. Also use when debugging such a client (401, 403, 429, 503, certificate not trusted, missing citations, local_only handling) or when the task mentions a DMS token (dwk_...), [[doc:123]] citations, or "the document archive API".
 ---
 
 # Using the DMS API
@@ -24,22 +24,22 @@ wins over the reference if they differ.
   API 1.1 and no longer answers: change it.
 - **DMS's root certificate.** DMS signs its own certificate with a
   certificate authority it created, so your program must be given the root
-  once. It is public: `http://<docwiki-name>/ca.crt`. Have the user confirm
+  once. It is public: `http://<dms-name>/ca.crt`. Have the user confirm
   its fingerprint against DMS's console (see "HTTPS" below), then keep
-  the file with the program's config and point `DOCWIKI_CA` at it.
+  the file with the program's config and point `DMS_CA` at it.
 - **A token.** The user creates one per program on the DMS machine and it
   is shown once:
 
   ```bash
-  docwiki api-token create wiki
+  dms api-token create wiki
   ```
 
   Add `--read-only` for a program that only displays things. Ask the user to
   put the token in the program's own config; do not ask them to paste it into
   the chat, and never write it into code, a repository, an image or a log.
 
-Read the address and token from the environment (`DOCWIKI_URL`,
-`DOCWIKI_TOKEN`, and `DOCWIKI_CA` for the root's path) or a config file that
+Read the address and token from the environment (`DMS_URL`,
+`DMS_TOKEN`, and `DMS_CA` for the root's path) or a config file that
 only the service user can read (mode 0600 or 0640). The root certificate is
 not a secret and can be world-readable. If the program
 ships as a container template, leave the token out of the image and have it
@@ -47,15 +47,15 @@ set on first boot or by hand, the same as any other secret.
 
 ## Start from the bundled client
 
-`scripts/docwiki_client.py` is a small Python client with no dependencies
+`scripts/dms_client.py` is a small Python client with no dependencies
 beyond the standard library. For a Python program, copy it in and use it
 rather than writing HTTP calls again; for another language, read it as the
 worked example of authentication, error handling, uploads and paging.
 
 ```python
-from docwiki_client import DocWiki, DocWikiError
+from dms_client import DMS, DMSError
 
-dw = DocWiki()                       # DOCWIKI_URL, DOCWIKI_TOKEN and DOCWIKI_CA from the environment
+dw = DMS()                       # DMS_URL, DMS_TOKEN and DMS_CA from the environment
 for doc in dw.documents(q="water invoice", tag="housing"):
     print(doc["id"], doc["title"], doc["document_date"])
 
@@ -68,7 +68,7 @@ if result["status"] == "answered":
 ```
 
 It also runs from a shell, which is the quickest way to check an address,
-certificate and token: `python docwiki_client.py status`.
+certificate and token: `python dms_client.py status`.
 
 ## Things that are easy to get wrong
 
@@ -145,7 +145,7 @@ HTTPS, with a certificate from its own certificate authority. Three rules:
 
 - *Trust the root, never skip the check.* Load DMS's `ca.crt` in
   addition to the system's certificates (the client does this from
-  `DOCWIKI_CA`; in other languages: `curl --cacert`, Node's
+  `DMS_CA`; in other languages: `curl --cacert`, Node's
   `NODE_EXTRA_CA_CERTS`, Go's `x509.SystemCertPool()` plus
   `AppendCertsFromPEM`). Do not write `verify=False`, `-k`,
   `rejectUnauthorized: false` or `InsecureSkipVerify`, not even "for now" or
@@ -154,17 +154,17 @@ HTTPS, with a certificate from its own certificate authority. Three rules:
   is the only thing DMS serves without TLS. A file fetched that way
   proves nothing by itself, so show its SHA-256 fingerprint
   (`openssl x509 -in ca.crt -noout -fingerprint -sha256`) and have the user
-  compare it with the one on DMS's console (`docwiki doctor`, or the
+  compare it with the one on DMS's console (`dms doctor`, or the
   login message) before the program starts trusting it. If your program has
   a setup step, make this comparison part of it.
 - *Report a certificate failure as what it is.* It is not "unreachable" and
-  not a bad token. The client raises `DocWikiError` with
+  not a bad token. The client raises `DMSError` with
   `certificate_problem` true and the message "certificate not trusted:
   install DMS's root from /ca.crt and check its fingerprint". Causes, in
-  the order to check them: `DOCWIKI_CA` not set or pointing at an old file;
+  the order to check them: `DMS_CA` not set or pointing at an old file;
   DMS was rebuilt and has a new root (`tls.root_sha256` in `/status`
   changed; fetch and confirm the new one); the address is a name or IP the
-  certificate does not cover (the owner runs `docwiki tls add-name <name>`
+  certificate does not cover (the owner runs `dms tls add-name <name>`
   on the DMS machine); the program's clock is badly wrong.
 
 Send API calls to `https://` directly. Port 80 redirects, but a client that

@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """A small client for the DMS API (/api/v1). Standard library only.
 
-    from docwiki_client import DocWiki
-    dw = DocWiki()                      # DOCWIKI_URL, DOCWIKI_TOKEN and DOCWIKI_CA from the environment
-    dw = DocWiki("https://dms.lan", token, ca="/etc/mywiki/docwiki-root.crt")
+    from dms_client import DMS
+    dw = DMS()                      # DMS_URL, DMS_TOKEN and DMS_CA from the environment
+    dw = DMS("https://dms.lan", token, ca="/etc/mywiki/dms-root.crt")
 
 DMS is served over HTTPS with a certificate from its own certificate
-authority. Get its root once from http://<docwiki-name>/ca.crt, compare the
-SHA-256 fingerprint with the one on DMS's console, and point DOCWIKI_CA
+authority. Get its root once from http://<dms-name>/ca.crt, compare the
+SHA-256 fingerprint with the one on DMS's console, and point DMS_CA
 at the file. It is trusted in addition to the system's certificates. There is
 no way to switch certificate checking off.
 
-From a shell:  python docwiki_client.py status | search WORDS | get ID | upload FILE | ask "QUESTION"
+From a shell:  python dms_client.py status | search WORDS | get ID | upload FILE | ask "QUESTION"
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ from typing import Iterator
 CERTIFICATE_HELP = "certificate not trusted: install DMS's root from /ca.crt and check its fingerprint"
 
 
-class DocWikiError(Exception):
+class DMSError(Exception):
     """The API refused a request, or could not be reached. `status` is the
     HTTP status (0 when there was no answer at all). Three kinds to tell
     apart: `certificate_problem` (DMS answered, but its certificate is
@@ -61,16 +61,16 @@ class DocWikiError(Exception):
         return not (self.certificate_problem or self.setup_problem) and self.status in (0, 502, 503, 504)
 
 
-class DocWiki:
+class DMS:
     def __init__(self, url: str | None = None, token: str | None = None, timeout: float = 30.0,
                  ca: str | os.PathLike | None = None):
-        url = url or os.environ.get("DOCWIKI_URL", "")
-        self._token = token or os.environ.get("DOCWIKI_TOKEN", "")
+        url = url or os.environ.get("DMS_URL", "")
+        self._token = token or os.environ.get("DMS_TOKEN", "")
         if not url or not self._token:
-            raise DocWikiError(0, "set DOCWIKI_URL and DOCWIKI_TOKEN (create a token on the DMS machine "
-                                  "with: docwiki api-token create <name>)", setup_problem=True)
+            raise DMSError(0, "set DMS_URL and DMS_TOKEN (create a token on the DMS machine "
+                                  "with: dms api-token create <name>)", setup_problem=True)
         if not url.lower().startswith("https://"):
-            raise DocWikiError(0, f"DOCWIKI_URL must start with https:// (got {url.split('://')[0]}://...). "
+            raise DMSError(0, f"DMS_URL must start with https:// (got {url.split('://')[0]}://...). "
                                   "DMS no longer answers on http://...:8080; use https://<its name>",
                                setup_problem=True)
         self.base = url.rstrip("/")
@@ -79,16 +79,16 @@ class DocWiki:
         # The system's certificates plus DMS's own root. Verification and
         # the hostname check are always on.
         self._tls = ssl.create_default_context()
-        ca = ca or os.environ.get("DOCWIKI_CA", "")
+        ca = ca or os.environ.get("DMS_CA", "")
         if ca:
             try:
                 self._tls.load_verify_locations(cafile=os.fspath(ca))
             except (OSError, ssl.SSLError) as exc:
-                raise DocWikiError(0, f"DOCWIKI_CA: cannot load the root certificate {ca}: {exc}",
+                raise DMSError(0, f"DMS_CA: cannot load the root certificate {ca}: {exc}",
                                    certificate_problem=True) from None
 
     def __repr__(self) -> str:          # the token never appears in a repr or a log line
-        return f"DocWiki({self.base!r})"
+        return f"DMS({self.base!r})"
 
     # ---- plumbing ---------------------------------------------------------------
 
@@ -97,7 +97,7 @@ class DocWiki:
         if path.startswith("http"):
             # A full link is only followed back to DMS itself: the token goes nowhere else.
             if not (path == self.base or path.startswith(self.base + "/")):
-                raise DocWikiError(0, f"refusing to send the token to another address: {path}", setup_problem=True)
+                raise DMSError(0, f"refusing to send the token to another address: {path}", setup_problem=True)
             url = path
         else:
             url = self.base + path if path.startswith("/api/") else self.api + path
@@ -119,12 +119,12 @@ class DocWiki:
                 detail = json.loads(raw).get("detail", raw)
             except ValueError:
                 detail = raw
-            raise DocWikiError(exc.code, detail if isinstance(detail, str) else json.dumps(detail)) from None
+            raise DMSError(exc.code, detail if isinstance(detail, str) else json.dumps(detail)) from None
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             reason = getattr(exc, "reason", exc)
             if isinstance(reason, ssl.SSLCertVerificationError):
-                raise DocWikiError(0, reason.verify_message or str(reason), certificate_problem=True) from None
-            raise DocWikiError(0, str(reason)) from None
+                raise DMSError(0, reason.verify_message or str(reason), certificate_problem=True) from None
+            raise DMSError(0, str(reason)) from None
 
     def _opener(self) -> urllib.request.OpenerDirector:
         # No redirects: an https address never needs one, and following one
@@ -174,7 +174,7 @@ class DocWiki:
 
     def download(self, link: str, target: str | Path) -> Path:
         """Save a file to disk. `link` is one from a document: links.original,
-        links.archive, or a page's image. Raises DocWikiError(503) while the NAS is away."""
+        links.archive, or a page's image. Raises DMSError(503) while the NAS is away."""
         target = Path(target)
         with self._request("GET", link, timeout=max(self.timeout, 120)) as response, open(target, "wb") as handle:
             while chunk := response.read(1024 * 1024):
@@ -220,7 +220,7 @@ class DocWiki:
             if doc["status"] in ("done", "error"):
                 return doc
             if time.monotonic() > deadline:
-                raise DocWikiError(0, f"document {document_id} is still {doc['status']} after {timeout:.0f}s")
+                raise DMSError(0, f"document {document_id} is still {doc['status']} after {timeout:.0f}s")
             time.sleep(every)
 
     # ---- Claude (slow, and costs the owner money: call when a person asks) -------
@@ -240,7 +240,7 @@ def _main(argv: list[str]) -> int:
         print(__doc__)
         return 0
     try:
-        dw = DocWiki()
+        dw = DMS()
         command, rest = argv[1], argv[2:]
         if command == "status":
             out = dw.status()
@@ -256,7 +256,7 @@ def _main(argv: list[str]) -> int:
         else:
             print(__doc__)
             return 2
-    except DocWikiError as exc:
+    except DMSError as exc:
         print(exc, file=sys.stderr)
         return 1
     print(json.dumps(out, indent=2, ensure_ascii=False))

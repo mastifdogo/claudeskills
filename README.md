@@ -9,7 +9,7 @@ Skills for [Claude](https://claude.ai). Each folder is one skill; the
 | [`ledger-module`](ledger-module/) | Build, change, check and release modules for [Ledger](https://github.com/mastifdogo/Bookeeping), the self-hosted bookkeeping app. |
 | [`ledger-ui`](ledger-ui/) | Small changes to Ledger's own web pages (layout, wording, a toggle, a column) with as little reading as possible: a map of which file is which page, the house style, and two scripts that serve a scratch Ledger and screenshot pages. Such a change ships as a pages-only release, with no restart. |
 | [`quickbooks-to-ledger`](quickbooks-to-ledger/) | Turn QuickBooks exports into a Ledger database dump that can be restored in Ledger. |
-| [`docwiki-api`](docwiki-api/) | Build a program that talks to [DocWiki](https://github.com/mastifdogo/DMS), the self-hosted document archive: search, read, upload and edit documents, ask questions, and fetch Claude-written summary pages over its JSON API. Carries the API reference and a small Python client with no dependencies. |
+| [`dms-api`](dms-api/) | Build a program that talks to [DMS](https://github.com/mastifdogo/DMS), the self-hosted document archive: search, read, upload and edit documents, ask questions, and fetch Claude-written summary pages over its JSON API. Carries the API reference and a small Python client with no dependencies. |
 
 ## Install
 
@@ -50,7 +50,7 @@ python3 proxmox-lxc-template/scripts/check-template.py debian-13-myapp_v1.2.3_am
 
 Edit its folder, run `sh make-zip.sh`, commit both. The QuickBooks skill is
 also kept in [ledger-import](https://github.com/mastifdogo/ledger-import);
-copy changes across so they don't drift. The DocWiki skill is also kept
-in [DMS](https://github.com/mastifdogo/DMS) under `skills/docwiki-api/`,
+copy changes across so they don't drift. The DMS skill is also kept
+in [DMS](https://github.com/mastifdogo/DMS) under `skills/dms-api/`,
 where a test keeps its API reference identical to the app's own; change it
 there first and copy it here.
