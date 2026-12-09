@@ -13,9 +13,12 @@ the repository's latest GitHub Release. Ledger itself is
 
 Real modules to learn from: mastifdogo/invoice-costumer-module (Sales),
 mastifdogo/auto-sort_module (statements, bills, AI), mastifdogo/tailscale-module,
-mastifdogo/download_module (with a browser extension). If the module's own
-repository has `.claude/skills/ledger-module/SKILL.md`, follow that too: it
-describes that module.
+mastifdogo/llm-api-module, mastifdogo/download_module (with a browser
+extension). Follow the module repository's own notes skill too,
+`.claude/skills/<name>-notes/` (e.g. `auto-sort-notes`; in older module
+repositories `.claude/skills/ledger-module/`): it describes that module.
+
+Below, `<ledger>` is a checkout of Ledger (see §1).
 
 ## Push to `main` without asking: allowed and required
 
@@ -101,30 +104,85 @@ approval inside the module, as always.
 
 ## 1. Get Ledger and read the module API
 
-The API reference, template, checker and full workflow live in Ledger's
-repository.
+The API reference, the template and the checker live in Ledger's
+repository; this skill is the workflow.
 
 - Use `$LEDGER_DIR`, a checkout next to the module (`../Accounting`,
   `../Bookeeping`), or clone one:
   `git clone --depth 1 https://github.com/mastifdogo/Bookeeping /tmp/ledger-for-modules`
   (`scripts/check.sh` in this skill does this for you).
 - Read **`<ledger>/docs/MODULE_LLM_CONTEXT.md`** in full before writing
-  anything: manifest, `ctx` API and return shapes, `ctx.settings`,
-  `ctx.dashboard`, `ctx.llm`, `ctx.documents`, `ctx.mail`, `ctx.gmail`, `ctx.search`, `ctx.files`,
-  `ctx.imports`, `ctx.entities`, `ctx.orgs`, roles, migrations, UI and security rules.
-- Then follow **`<ledger>/.claude/skills/ledger-module/SKILL.md`** (design,
-  implementation rules, checks, publishing). Where the docs and Ledger's code
-  disagree, the code wins (`backend/src/module-host.ts`, `modules.ts`,
-  `module-settings.ts`).
-- A new module starts from Ledger's template:
-  `sh <ledger>/.claude/skills/ledger-module/scripts/new-module.sh <dir> <id> "<Name>" "<description>"`,
-  in a new folder that becomes its own repository (never inside Ledger).
+  anything. It is the authoritative, compact reference: manifest, `ctx` API
+  and return shapes, `ctx.settings`, `ctx.dashboard`, `ctx.llm`,
+  `ctx.documents`, `ctx.mail`, `ctx.gmail`, `ctx.docwiki`, `ctx.search`,
+  `ctx.files`, `ctx.imports`, `ctx.entities`, `ctx.tags`, `ctx.bills`,
+  `ctx.reconcile`, `ctx.orgs`, roles, migrations, UI and security rules, and
+  the release checklist. `<ledger>/docs/MODULES.md` has the longer
+  explanation.
+- Where the docs and Ledger's code disagree, the code wins:
+  `<ledger>/backend/src/module-host.ts` (the `ctx` object), `modules.ts`
+  (manifest validation), `module-settings.ts` (settings fields). Tell the
+  user about the mismatch (see §7).
 
 Set `"ledger": ">=x.y.z"` in the manifest to the oldest Ledger with every
 feature the module uses (the context file says which version added what;
 `git -C <ledger> describe --tags --abbrev=0` is the latest release).
 
-## 2. Rules that bite
+## 2. Design before coding
+
+Decide, and state briefly to the user:
+
+- **id** (`^[a-z][a-z0-9-]{1,31}$`, permanent: it names the database schema
+  `mod_<id>` and the URLs) and **name**.
+- **Data**: the tables in the module's schema. Money is always `bigint`
+  cents with a `currency` column (`CAD`/`USD`); never floats, never add
+  currencies together.
+- **Books**: what it posts to the ledger, if anything. Post only through
+  `ctx.ledger.createJournalEntry(entry, req.user)` (balanced per currency),
+  undo with `ctx.ledger.reverseJournalEntry`. Link every entry to the
+  record it came from (below). Account codes the module uses are
+  **settings** (e.g. `receivable_account`, default `1200`), never
+  hard-coded.
+- **Settings**, **dashboard** (what deserves a notification or a to-do,
+  `ctx.dashboard`) and **search** (records worth finding, through
+  `ctx.search.provide`; Ledger ≥ 0.10.0).
+- **Outside services**: AI through `ctx.llm`, mail through `ctx.mail`,
+  files for the document archive through `ctx.docwiki` (rules below). The
+  admin must allow the module for each under Settings (LLM API, Mail,
+  DocWiki): say so in the README, and show `ctx.llm.status()` /
+  `ctx.mail.status()` / `ctx.docwiki.status()` in the UI while it isn't
+  allowed yet.
+- **Roles**: `req.user.role` is `admin`, `bookkeeper` or `viewer` in the
+  request's organization. Ledger blocks viewers from non-GET routes;
+  restrict module setup to admins yourself.
+- **Icon**: draw one that says what the module does: `nav.icon` as
+  `{"path": "<24x24 SVG path data>"}`, or pick a built-in name.
+
+If the request is vague about something that changes the data model or the
+books (which accounts, tax handling, multi-currency), ask the user once;
+otherwise choose sensible defaults and say what you chose.
+
+## 3. Start a new module from Ledger's template
+
+```sh
+sh <ledger>/tools/modules/new-module.sh <dir> <id> "<Name>" "<one-line description>" ["<sidebar label>"]
+```
+
+It copies `<ledger>/tools/modules/template/` (a working CRUD module:
+manifest with a drawn icon, `server.mjs`, `migrations/001_init.sql`,
+`ui/index.html`, README, the release workflow) with the names filled in.
+Build the real feature on top of it: rename the `items` table and routes,
+and so on. `<dir>` is always a new folder **outside** Ledger (e.g. a
+sibling `../ledger-<id>`), which becomes the module's own git repository.
+On a Ledger checkout older than this layout the script and template are
+under `<ledger>/.claude/skills/ledger-module/scripts/` and `.../template/`.
+
+## 4. Rules that bite
+
+These come from how Ledger loads modules; the checker enforces most.
+
+- `server.mjs` default-exports `async function register(ctx)`, which must
+  finish within 15 s.
 
 - No npm packages at runtime: Ledger installs the release as-is. Only
   `node:*` built-ins, global `fetch`, and the module's own files.
@@ -133,7 +191,12 @@ feature the module uses (the context file says which version added what;
   deprecated and Ubuntu isn't supported, so no workarounds for either, and
   don't spawn programs that aren't in the container or rely on
   Ubuntu-specific paths or packages.
-- Never edit a released migration; add the next `NNN_name.sql`.
+- Migrations: `migrations/NNN_name.sql`, unqualified `CREATE TABLE`, no
+  `BEGIN`/`COMMIT`/`GRANT`/`CREATE SCHEMA`/`search_path`, never touch
+  `public.*`. **Never edit a released migration**; add the next number.
+- SQL: always `$1` placeholders; table names as `${ctx.schema}.table`.
+  `BIGINT` columns come back as JS `bigint`: cast counts with `::int` or use
+  `Number()`, never mix bigint and number.
 - Backups save each module table as a readable CSV in each backup's folder (next to the dump) (Ledger ≥
   0.13.0): clear table and column names, and no secrets in tables (use
   `secret` settings fields). No files in tables either: no `bytea` columns
@@ -165,6 +228,21 @@ feature the module uses (the context file says which version added what;
   user presses Import. Return `{ summary, errors }`.
 - Money is integer cents per currency; post to the books only with
   `ctx.ledger.createJournalEntry(entry, req.user)`.
+- **Linked entries** (Ledger ≥ 0.28.0): an entry's page lists every entry
+  linked to it, with date, amount and tags. Entries linked to the same
+  record (the same `ref`: an invoice's entry and each of its payments on
+  `invoice:31`) show with each other already, and so do reversals. For
+  entries that belong together without a record in common (a payment and
+  the bill another module posted, a transfer's two halves, a refund and its
+  sale), link the two:
+  `await ctx.ledger.relateEntries(entryId, otherId, { note }, req.user)`,
+  `ctx.ledger.unrelateEntries(entryId, otherId)`,
+  `ctx.ledger.relatedEntries(entryId)` → `[{ id, entry_date, description,
+  totals, tags, reversed, direct, why: [{ kind: "linked" | "chain" |
+  "record" | "reverses" | "reversed_by", note, module_id, label, href,
+  through }] }]` (also `related` on `getJournalEntry`). A link belongs to
+  the entries, so a person or another module can take it off; it says the
+  entries belong together, nothing more (paid and billed stay tags).
 - **Clearing accounts** (Ledger ≥ 0.20.0): when the two sides of something
   are posted at different times or by different modules (a sale and its
   payout, wages accrued and paid, a transfer in transit), post through the
@@ -196,7 +274,8 @@ feature the module uses (the context file says which version added what;
   a person can change an entry's date, and a finished reconciliation moves a
   bank account's unticked lines to Ledger's Unreconciled clearing account
   until a person moves them on. Read dates and accounts from the entry, not
-  from the module's copy.
+  from the module's copy (the entry's `date_changes` and `moves` say what
+  changed).
 - **One tag system for every module** (Ledger ≥ 0.23.0; set
   `"ledger": ">=0.23.0"`). Whether an entry is paid, billed or overdue, and
   which customer or vendor it is with, is said with Ledger's shared tags,
@@ -217,21 +296,26 @@ feature the module uses (the context file says which version added what;
   and bring the module's own record in line, e.g. an invoice whose entry
   gets "paid" becomes paid, and open again if "paid" is taken off. Other
   tags are lowercase words; choose ones another module could use.
-- **Rate and quantity, shared** (Ledger ≥ 0.24.0; set
-  `"ledger": ">=0.24.0"`): anything counted (hours worked, kilometres,
-  litres, items) is tagged with the standard tag `rate`:
-  `await ctx.tags.setRate(entryId, { quantity: 7.5, unit: "hours",
-  rate_cents: 8000 }, req.user)`; `await ctx.tags.rate(entryId)` gives
-  `{ quantity, unit, rate_cents, amount_cents }` or null. `quantity` has up
-  to 4 decimals, `unit` is a word of up to 20 characters, `rate_cents` is
-  the price of one unit in the entry's currency; at least one of quantity
-  and rate. An entry has one rate; setting it again replaces it. A form
-  that starts from an existing entry (an invoice line from logged hours, a
-  bill line from a delivery) fills quantity, unit and price in from the
-  rate instead of asking again: in the page, put
-  `data-ledger-entry="<entry id>"` on the form and `data-ledger-fill=
-  "quantity" | "unit" | "rate" | "rate_cents" | "amount" | "amount_cents" |
-  "description" | "date"` on its fields (empty fields are filled, with
+- **Items: description, quantity and rate, shared** (Ledger ≥ 0.25.0; set
+  `"ledger": ">=0.25.0"`): anything counted (hours worked, kilometres,
+  litres, items) is tagged with the standard tag `rate`, one tag per item
+  and as many as the entry needs:
+  `await ctx.tags.addRate(entryId, { description: "Labour", quantity: 7.5,
+  unit: "hours", rate_cents: 8000 }, req.user)`, changed with
+  `ctx.tags.setRate(entryId, { id, description, quantity, unit, rate_cents
+  })`, read back with `ctx.tags.rates(entryId)` → `[{ id, description,
+  quantity, unit, rate_cents, amount_cents }]` (`ctx.tags.rate(entryId)`:
+  the first or null), removed with `ctx.tags.removeRate(entryId, id)`. On
+  Ledger 0.24.0 an entry has one rate, set with `setRate` without
+  `description` or `id`. `quantity` has up to 4 decimals, `unit` is a word
+  of up to 20 characters, `rate_cents` is the price of one unit in the
+  entry's currency; at least one of quantity and rate. A form that starts
+  from an existing entry (an invoice line from logged hours, a bill line
+  from a delivery) fills its lines in from the items instead of asking
+  again: in the page, put `data-ledger-entry="<entry id>"` on the form,
+  `data-ledger-fill= "quantity" | "unit" | "rate" | "rate_cents" | "amount"
+  | "amount_cents" | "description" | "date"` on its fields and
+  `data-ledger-item="n"` on each line (empty fields are filled, with
   `input`/`change` events; `data-ledger-overwrite` replaces), or call
   `await LedgerUI.rateOf(entryId)`.
 - **Batch tags** (Ledger ≥ 0.24.0): `ctx.tags.setMany(entryIds, tag, opts,
@@ -328,6 +412,18 @@ feature the module uses (the context file says which version added what;
   (`{ from, subject, text, since, before, max }`), not Gmail query syntax;
   ids are opaque and can answer 404 later. Use `ctx.gmail` only for
   Gmail-only features (labels, threads, its search syntax).
+- Files that belong in the owner's document archive (DocWiki,
+  mastifdogo/DMS) and not in the books, e.g. a scan that isn't for the
+  books, go through `ctx.docwiki` (Ledger ≥ 0.44.0; feature-detect with
+  `if (ctx.docwiki)` to keep `"ledger"` lower): `await
+  ctx.docwiki.status()` → `{ configured, allowed, url, types }`, `await
+  ctx.docwiki.send({ filename, data, content_type, local_only? })` → `{
+  id, duplicate, url }`. Send it instead of filing it in Documents (Ledger
+  copies its own Documents to DocWiki by itself). The admin allows the
+  module under Settings → DocWiki; never ask for DocWiki's address or a
+  token of the module's own. `duplicate: true` is a success; only PDFs and
+  pictures are taken (422 otherwise); on **503** (DocWiki or its NAS away)
+  keep the file and say so, never drop it.
 - AI goes through `ctx.llm` and Gmail through `ctx.gmail` (Ledger ≥ 0.10.0):
   no API keys, OAuth, IMAP or Apps Script bridges of the module's own for
   those. An admin allows the module under Settings → LLM API / Mail (Gmail is on the Mail tab since Ledger 0.18.4).
@@ -546,7 +642,18 @@ feature the module uses (the context file says which version added what;
   don't build a tab strip of your own inside a settings page. Each
   organization has its own values (Ledger ≥ 0.11.1): call
   `ctx.settings.get()` where they're used instead of caching one copy.
-- Bad input answers 4xx (`throw new ctx.HttpError(422, "…")`), never 500.
+- Read settings with `await ctx.settings.get()` per request (or
+  `ctx.settings.onChange`); a missing required value answers a clear 409 or
+  422 saying which Settings tab to fill in.
+- Secrets live only in `secret` settings fields; never return or log them.
+- Validate every request field; bad input answers 4xx (`throw new
+  ctx.HttpError(422, "…")`), never 500. An empty or malformed body must
+  never cause a 500.
+- Outbound calls: `fetch(url, { signal: AbortSignal.timeout(10_000) })`.
+- UI: one self-contained `ui/index.html` (plain HTML/CSS/JS, no CDNs). It
+  calls `/api/v1/m/<id>/...` with `fetch` and `Content-Type:
+  application/json` (same origin, so the login cookie applies). Use
+  Ledger's colours (see the template) and `prefers-color-scheme: dark`.
 - Data shown in the UI goes in with `textContent`, never `innerHTML`; support
   dark mode and narrow panes (~260 px).
 - Ledger draws the window around a module's page (a rounded panel with a
@@ -582,7 +689,7 @@ feature the module uses (the context file says which version added what;
   `{ type: "ledger-new-account-result", id, account }` (Ledger ≥ 0.11.3;
   snippet in `MODULE_LLM_CONTEXT.md`). Select the new account when it arrives.
 
-## 3. Check before saying it works
+## 5. Check before saying it works
 
 ```sh
 npm test                      # the module's own tests, if it has them
@@ -591,16 +698,35 @@ TEST_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/postgres \
   sh <this skill>/scripts/check.sh <module-dir>
 ```
 
-`check.sh` runs Ledger's checker: manifest, files, imports, migrations,
-then the module loaded into a real Ledger on a scratch database (every GET
-route, POST `{}` must give 4xx, UI, settings). Add `--serve 8098` to keep it
-running and test the real flows with `curl` and Playwright (it prints the
-session cookie). If PostgreSQL has no password yet:
+`check.sh` (the module repository may have its own copy as
+`scripts/check.sh`) finds or clones Ledger, installs its backend
+dependencies once, and runs Ledger's checker,
+`node <ledger>/tools/modules/check-module.ts <module-dir>`. It validates the
+manifest exactly as Ledger does, checks referenced files, imports,
+migrations and the UI, the one-file-store rules (no `ctx.storage.put`, no
+`bytea` column left after the migrations, a warning for a manifest older
+than 0.27.0), then creates a scratch database with Ledger's schema, applies
+the module's migrations in its schema, loads it in a real Ledger and calls
+every parameter-free GET route, POSTs `{}` to every POST route (expecting a
+4xx, not a 500), the UI and the settings form. The scratch database is
+dropped afterwards. Fix every `FAIL`; read every `warn`. If PostgreSQL has
+no password yet:
 `runuser -u postgres -- psql -qc "ALTER USER postgres PASSWORD 'postgres'"`.
+
+The automatic check doesn't exercise the real flows. Also test them: add
+`--serve 8098` to keep it running; it prints a session cookie. Drive the
+real flows with `curl -b 'ledger_session=…'` (create, list, update, delete,
+anything that posts to the books), and open `http://127.0.0.1:8098/m/<id>/`
+with Playwright (add the cookie to the context) to screenshot the UI in
+light and dark mode at about 360 px and 1200 px wide. Postings need
+accounts: create them first with `POST /api/v1/accounts` (`{ code, name,
+type, currency }`) in the served instance. Stop the server with Ctrl-C
+(SIGINT) when done.
+
 Where there's no PostgreSQL or network (e.g. some sandboxes), run what you
 can, and say plainly which checks didn't run.
 
-## 4. Release: push to `main`, without asking
+## 6. Release: push to `main`, without asking
 
 Pushing to the module's `main` is part of finishing the work, and you are
 required to do it without asking (see "Push to `main` without asking" at
@@ -619,8 +745,12 @@ generated notes, if that version has no Release yet, using GitHub's built-in
 token (no secrets). It skips versions already released and fails on a
 version that isn't `x.y.z`.
 
+A new module: in `<dir>`, `git init -b main`, commit (including the
+workflow), add the remote of the repository the user named, push `main`.
+The first push releases the manifest's version.
+
 1. Bump `version` in `ledger-module.json` by the rule below (and note the
-   change in the README).
+   change in the README). Changed the data model? Add a new migration.
 2. Commit and push `main`. **Don't create tags or Releases by hand**; the
    workflow does it. Check the run in the Actions tab (or
    `gh run list --workflow release.yml`). If it fails with "Resource not
@@ -630,7 +760,9 @@ version that isn't `x.y.z`.
    change.
 3. Ledger installs it on its update schedule, with "Update modules now"
    (Settings → Modules), or when the server starts if "Update when the
-   server starts" is on (Settings → Updates, Ledger ≥ 0.12.1). New modules: Settings → Modules → enter `owner/repo`.
+   server starts" is on (Settings → Updates, Ledger ≥ 0.12.1). New modules:
+   Settings → Modules → enter `owner/repo`. After releasing, tell the user
+   which of these will pick it up; "Update modules now" is the quickest.
 
 **Version numbers** (`x.y.z`, for modules and for Ledger itself):
 
@@ -639,3 +771,17 @@ version that isn't `x.y.z`.
 - Small tweaks and bug fixes only: raise the last number, e.g. `1.4.2` →
   `1.4.3`.
 - A release that has both counts as a feature release.
+
+## 7. When the module needs a change in Ledger
+
+If the module needs something Ledger doesn't do yet (a bug fix, a new `ctx`
+feature, docs that disagree with the code, a checker fix), make it in a
+local Ledger checkout and keep the module working without it. A change to
+what modules can do (`backend/src/module-host.ts`, `modules.ts`,
+`module-settings.ts`) also updates, in the same change,
+`docs/MODULE_LLM_CONTEXT.md`, `docs/MODULES.md`, `tools/modules/template/`
+and `tools/modules/check-module.ts` where affected, and the test fixture
+`backend/test/fixtures/hello-module/` if the tests should cover it, and
+names the Ledger version that introduces it (the next release after the
+latest tag). Then hand it to the user with the diff and why: never push it
+yourself (see "Hard block" at the top).

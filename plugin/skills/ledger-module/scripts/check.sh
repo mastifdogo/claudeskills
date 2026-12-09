@@ -8,17 +8,30 @@
 # module-dir defaults to the current directory. Needs a Ledger checkout:
 # $LEDGER_DIR, a sibling of the module (../Accounting, ../Bookeeping,
 # ../ledger), or it shallow-clones mastifdogo/Bookeeping.
+# The checker is tools/modules/check-module.ts; older Ledger checkouts have it
+# at .claude/skills/ledger-module/scripts/check-module.ts.
 set -eu
 case "${1:-}" in
 	"" | --*) module=$(pwd) ;;
 	*) module=$(cd "$1" && pwd); shift ;;
 esac
 [ -f "$module/ledger-module.json" ] || { echo "$module has no ledger-module.json" >&2; exit 2; }
-checker=.claude/skills/ledger-module/scripts/check-module.ts
+new_checker=tools/modules/check-module.ts
+old_checker=.claude/skills/ledger-module/scripts/check-module.ts
+# Prints the checker path inside Ledger checkout $1, or fails.
+find_checker() {
+	for c in "$new_checker" "$old_checker"; do
+		if [ -f "$1/$c" ]; then
+			echo "$c"
+			return 0
+		fi
+	done
+	return 1
+}
 ledger=${LEDGER_DIR:-}
 if [ -z "$ledger" ]; then
 	for d in "$module/../Accounting" "$module/../Bookeeping" "$module/../ledger" "${TMPDIR:-/tmp}/ledger-for-modules"; do
-		if [ -f "$d/$checker" ]; then
+		if find_checker "$d" >/dev/null; then
 			ledger=$(cd "$d" && pwd)
 			break
 		fi
@@ -29,6 +42,6 @@ if [ -z "$ledger" ]; then
 	echo "Cloning Ledger into $ledger (set LEDGER_DIR to use another checkout)" >&2
 	git clone --quiet --depth 1 https://github.com/mastifdogo/Bookeeping "$ledger"
 fi
-[ -f "$ledger/$checker" ] || { echo "$ledger has no $checker; update that Ledger checkout" >&2; exit 2; }
+checker=$(find_checker "$ledger") || { echo "$ledger has no $new_checker; update that Ledger checkout" >&2; exit 2; }
 [ -d "$ledger/backend/node_modules" ] || (cd "$ledger/backend" && npm ci --silent)
 exec node "$ledger/$checker" "$module" "$@"
