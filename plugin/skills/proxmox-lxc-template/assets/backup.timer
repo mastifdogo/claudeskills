@@ -1,0 +1,15 @@
+# /etc/systemd/system/myapp-backup.timer — nightly backup. If the schedule is
+# set in the app instead, run every 15 minutes (OnCalendar=*:0/15) a service
+# that runs `myapp backup run --if-due`, and keep the schedule in the app's
+# backup settings.
+[Unit]
+Description=myapp nightly backup
+
+[Timer]
+OnCalendar=*-*-* 02:30
+RandomizedDelaySec=10m
+Persistent=true
+Unit=myapp-backup.service
+
+[Install]
+WantedBy=timers.target

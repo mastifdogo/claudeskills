@@ -1,6 +1,6 @@
 ---
 name: proxmox-lxc-template
-description: Build a ready-to-run Proxmox LXC container template (a Debian rootfs .tar.zst with an application, its database and first-boot setup pre-installed), publish it from GitHub Actions, have containers update themselves from GitHub releases, and get a container made from it running, with Ledger's release process and Ledger's web look so every such container works and looks alike. Use when asked to package an app or service as a Proxmox container or CT template, build or fix an LXC template or its build script, set up first-boot provisioning or an updater that installs new releases inside the container, push or tag a release of such an app, style its web pages, or debug a container made from such a template (can't log in on the console, service won't start, Tailscale or bind mounts not working, not reachable on the network).
+description: Build a ready-to-run Proxmox LXC container template (a Debian rootfs .tar.zst with an application, its database and first-boot setup pre-installed), publish it from GitHub Actions, have containers update themselves from GitHub releases, and get a container made from it running, with Ledger's release process and Ledger's web look so every such container works and looks alike. Use when asked to package an app or service as a Proxmox container or CT template, build or fix an LXC template or its build script, set up first-boot provisioning or an updater that installs new releases inside the container, back it up to a NAS (NFS or SMB share, or a host mount) or Google Drive, push or tag a release of such an app, style its web pages, or debug a container made from such a template (can't log in on the console, service won't start, Tailscale or bind mounts not working, not reachable on the network, NFS backups refused).
 ---
 
 # Proxmox LXC templates
@@ -24,6 +24,7 @@ changing a build script**, and again when a container misbehaves.
 | `.github/workflows/release.yml` | Tests, publishes a GitHub Release, rebuilds the template into the fixed `lxc-template` release when the middle number goes up (`assets/release.yml`) |
 | `.github/workflows/ci.yml` | Builds and checks the template on every push, publishing nothing (`assets/ci.yml`) |
 | `deploy/<app>-update` + `.service`, `.timer`, `.path` | If it updates itself: the root updater that installs new GitHub releases (`assets/update.*`) |
+| `deploy/<app>-backup.service` + `.timer` | If it backs up: one command run by the page, the timer and the updater (`assets/backup.*`); NFS without a mount (`assets/nfs-client.ts`) |
 | `static/app.css`, `static/shell.js`, its pages | Ledger's look: the frame, the choose-your-password and Updates pages (`assets/ui/`); optional Wallhaven wallpapers (`references/wallpapers.md`) |
 | docs | How to create a container from it, in the user's words (`references/proxmox.md` has the commands) |
 
@@ -53,6 +54,9 @@ Ask, or read from the repository, before writing anything:
   read it (pitfall 15). First boot generates the admin password into a
   root-only file; the first sign-in makes the admin choose their own (4
   characters or more). The Proxmox console is text only.
+- **Where backups go**: a NAS (NFS or SMB), a folder the host mounts in,
+  Google Drive, or several. The container can't mount a share itself:
+  see section 7 and `references/backups.md`.
 - **How it updates**: nothing, or an updater inside the container that
   installs new GitHub releases. A template is used for months, so a service
   people rely on should update itself: see section 5 and
@@ -218,7 +222,30 @@ API, no key, safe-for-work only), the server downloads them
 (`assets/wallhaven.mjs`), and each visitor picks one on Settings
 (`assets/ui/wallpaper.js`), with the windows partly see-through.
 
-## 7. Getting it running, and when it doesn't
+## 7. Backups to a NAS
+
+Read `references/backups.md` before writing a backup. In short: one command
+(`<app> backup run`) makes a folder per run (the dump, written under a
+temporary name and renamed when complete), sends it to each destination the
+admin chose, removes ones older than the days they set, and records the
+outcome for the page. The page, `assets/backup.timer` and the updater all
+run it.
+
+- An unprivileged container can't mount NFS or SMB. Either the app connects
+  itself (SMB with `smbclient`; NFS with `assets/nfs-client.ts`, an NFSv4.2
+  client with no dependencies), or the host mounts the share and passes a
+  folder in with `pct set <ctid> -mpN`.
+- For NFS, give every unit that runs a backup `CAP_NET_BIND_SERVICE` and
+  nothing else, so it connects from a reserved port and the NAS can keep
+  "Allow non-root mount" off (`assets/backup.service`, and the commented
+  lines in `assets/app.service`).
+- Only admins of the whole server choose an NFS export or a server folder.
+- Test against `assets/fake-nfs-server.ts`, as root and as an ordinary user.
+- Tell the user the NAS steps and the security points in the reference: a
+  dataset and NAS user of its own, one allowed address, and ZFS snapshots,
+  since the app can delete its own backups.
+
+## 8. Getting it running, and when it doesn't
 
 `references/proxmox.md` has the host-side steps: downloading into
 `/var/lib/vz/template/cache`, creating the container (unprivileged, nesting
@@ -237,7 +264,7 @@ the one-time fix for the container they already have (through
 `pct enter <ctid>` on the host, which needs no login), and the fix in the
 build so new containers are right.
 
-## 8. What "done" means
+## 9. What "done" means
 
 - The build script ran (in CI if not locally) and `check-template.py` passes.
 - If it updates itself: the updater was run against real releases (install,
@@ -246,6 +273,9 @@ build so new containers are right.
   the template on a real Proxmox host yourself; if nobody has, say so, and
   list what to look at on the first boot: the console login, `systemctl
   status <app>-firstboot <app>`, the web page.
+- If it backs up: a backup was run against each kind of destination it
+  offers (real or fake server; say which), old ones were removed, and one
+  was restored.
 - Its pages use `assets/ui/` and were looked at in light and dark, desktop
   and phone.
 - A release was pushed as `references/releasing.md` says, and the release

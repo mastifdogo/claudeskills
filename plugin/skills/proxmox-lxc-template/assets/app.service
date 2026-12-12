@@ -30,6 +30,14 @@ ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes
 ProtectKernelTunables=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+# No capabilities at all, unless the app backs up to an NFS export itself
+# ("Back up now" runs in this service): then CAP_NET_BIND_SERVICE, and only
+# that, so it can connect from a reserved port. See references/backups.md.
+CapabilityBoundingSet=
+AmbientCapabilities=
+#CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+#AmbientCapabilities=CAP_NET_BIND_SERVICE
 
 [Install]
 WantedBy=multi-user.target

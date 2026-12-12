@@ -256,3 +256,19 @@ The whole method, with a working updater and its units, is in
 `references/updates.md` and `assets/update.*`. Find the latest release
 through github.com's redirect rather than the API, so pitfall 9 doesn't
 apply to it.
+
+## 19. Backups to the NAS: the share can't be mounted, or NFS is refused
+
+**Why.** An unprivileged container can't mount NFS or SMB (the kernel
+refuses network filesystems in a user namespace), so `mount` fails however
+it's set up. An app that speaks NFS itself is then refused by the NAS
+because it connects from an ordinary port: NFS servers want one below 1024
+unless "Allow non-root mount" (`insecure`) is on, and the service user may
+not open one.
+
+**Fix.** Don't make the container privileged and don't turn on "Allow
+non-root mount" (it opens every export on the NAS). Either have the app
+connect itself from a reserved port, with `CAP_NET_BIND_SERVICE` (and no
+other capability) in its units, or mount the share on the Proxmox host and
+pass a folder in with `pct set <ctid> -mpN`. Both are in
+`references/backups.md`.
