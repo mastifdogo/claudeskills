@@ -25,7 +25,7 @@ changing a build script**, and again when a container misbehaves.
 | `.github/workflows/ci.yml` | Builds and checks the template on every push, publishing nothing (`assets/ci.yml`) |
 | `deploy/<app>-update` + `.service`, `.timer`, `.path` | If it updates itself: the root updater that installs new GitHub releases (`assets/update.*`) |
 | `deploy/<app>-backup.service` + `.timer` | If it backs up: one command run by the page, the timer and the updater (`assets/backup.*`); NFS without a mount (`assets/nfs-client.ts`, or `assets/nfs_client.py` for a Python app) |
-| `static/app.css`, `static/shell.js`, its pages | Ledger's look: the frame, the choose-your-password and Updates pages (`assets/ui/`); optional Wallhaven wallpapers (`references/wallpapers.md`) |
+| `static/app.css`, `static/shell.js`, its pages | Ledger's look: the frame with its full-width window, Settings' tabs, the choose-your-password and Updates pages (`assets/ui/`); optional Wallhaven wallpapers (`references/wallpapers.md`) |
 | docs | How to create a container from it, in the user's words (`references/proxmox.md` has the commands) |
 
 Copy the files from this skill into the application's repository and adapt
@@ -209,10 +209,20 @@ Every container's application looks like Ledger, so they feel like one
 family. Read `references/ui-style.md` and copy `assets/ui/`: `app.css`
 (Ledger's stylesheet, as the global stylesheet), `shell.js`, `theme.js`
 (optional dark mode: System, Light or Dark, chosen by the visitor),
-and the two example pages: the frame with a sidebar (whose foot is always
-Settings, Updates, Theme, Log out), shown with the Updates page, and the
+and the three example pages: the frame with a sidebar (whose foot is always
+Settings, Updates, Theme, Log out), shown with the Updates page, the same
+frame on Settings' Appearance tab, and the
 page that makes the admin choose their own password at the first sign-in
-(the generated one comes from first boot). Use its classes and
+(the generated one comes from first boot).
+
+Draw each page as Ledger does: **one window filling all the space beside
+the sidebar** (no centred column), with a title bar holding the section's
+name and a Close button, and the page scrolling under it. On a record or
+sub-page the title is a link back to the section's list, so pages carry no
+back links and no `h1` repeating the title. **Settings is one window with a
+row of tabs** (`nav.tabs`), each tab its own page, Updates among them. The
+markup, the rules and the dashboard (`bare`) and full-bleed (`flush`)
+variants are in `references/ui-style.md`. Use its classes and
 colour variables; add no CSS framework, and no literal colours. Look at each
 page at desktop and phone width, light and dark.
 
@@ -281,8 +291,9 @@ build so new containers are right.
 - If it backs up: a backup was run against an NFS export (real or the
   fake server; say which), old ones were removed, and one
   was restored.
-- Its pages use `assets/ui/` and were looked at in light and dark, desktop
-  and phone.
+- Its pages use `assets/ui/`: each in the full-width window with its title
+  bar, Settings as a row of tabs, and they were looked at in light and
+  dark, desktop and phone.
 - A release was pushed as `references/releasing.md` says, and the release
   (and template release) checked for its assets.
 - The docs tell someone who has never seen the repository how to get from

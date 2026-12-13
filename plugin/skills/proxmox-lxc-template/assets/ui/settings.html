@@ -1,0 +1,78 @@
+<!doctype html>
+<!-- Settings: one window titled "Settings" with a row of tabs, each tab a page
+     of its own (/settings/<tab>; /settings redirects to the first). This is the
+     Appearance tab, with the visitor's Theme choice (and Wallpaper, when the app
+     has wallpapers). Each tab's cards open with an h2; no h1. Replace "myapp"
+     and the tabs with the application's own. -->
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Settings · myapp</title>
+		<link rel="stylesheet" href="/app.css" />
+		<script src="/theme.js"></script>
+		<script src="/shell.js" defer></script>
+	</head>
+	<body>
+		<div class="shell">
+			<aside class="sidebar">
+				<nav aria-label="Main">
+					<div class="top">
+						<a class="brand" href="/"><span class="brand-full">myapp</span><span class="brand-short">m</span></a>
+						<button class="icon-button collapse-toggle" type="button" aria-label="Collapse the sidebar" title="Collapse the sidebar to icons">
+							<svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6" /></svg>
+						</button>
+						<button class="icon-button menu-toggle" type="button" aria-label="Menu" title="Show the menu" aria-expanded="false">
+							<svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+						</button>
+					</div>
+					<div class="links">
+						<ul>
+							<li><a href="/" title="Dashboard"><svg viewBox="0 0 24 24"><path d="M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-3H4zM14 7h6V4h-6z" /></svg><span class="label">Dashboard</span></a></li>
+							<li><a href="/items" title="Items"><svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" /></svg><span class="label">Items</span></a></li>
+						</ul>
+						<ul class="bottom">
+							<li><a href="/settings" title="Settings" aria-current="page"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" /><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7 7 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.07-.4.1-.8.1-1.2z" /></svg><span class="label">Settings</span></a></li>
+							<li><a href="/settings/updates" title="Updates"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v4h-4" /></svg><span class="label">Updates</span></a></li>
+							<li><button class="link theme-toggle" type="button" title="Theme"><svg viewBox="0 0 24 24"></svg><span class="label">Theme</span></button></li>
+							<li><form method="post" action="/logout"><button class="link" type="submit" title="Log out"><svg viewBox="0 0 24 24"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10" /></svg><span class="label">Log out</span></button></form></li>
+						</ul>
+					</div>
+				</nav>
+			</aside>
+			<section class="window" aria-label="Settings">
+				<header class="win-bar">
+					<!-- The section's name. On a record or sub-page it is a link back to the section's first page:
+					     <a href="/items" title="Back to Items">Items</a> -->
+					<span class="win-title">Settings</span>
+					<button class="icon-button win-close" type="button" title="Close" aria-label="Close">
+						<svg class="icon" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg>
+					</button>
+				</header>
+				<div class="win-body">
+					<main>
+						<nav class="tabs" aria-label="Settings">
+							<a href="/settings/account">Account</a>
+							<a href="/settings/appearance" title="Theme and wallpaper" aria-current="page">Appearance</a>
+							<a href="/settings/users">Users</a>
+							<a href="/settings/backups" title="Backups to an NFS export on the NAS">Backups</a>
+							<a href="/settings/updates">Updates</a>
+							<!-- A different group after a separator: plugins, or pages hidden from the sidebar. -->
+							<span class="sep" aria-hidden="true"></span>
+							<a href="/settings/p/reports" title="Plugin">Reports</a>
+						</nav>
+						<div class="card" style="max-width: 640px">
+							<h2 style="margin-top: 0" id="theme-label">Theme</h2>
+							<div class="segmented" role="radiogroup" aria-labelledby="theme-label">
+								<label><input type="radio" name="theme" value="system" /> System</label>
+								<label><input type="radio" name="theme" value="light" /> Light</label>
+								<label><input type="radio" name="theme" value="dark" /> Dark</label>
+							</div>
+							<p class="small muted">System follows this device. The choice is kept in this browser.</p>
+						</div>
+					</main>
+				</div>
+			</section>
+		</div>
+	</body>
+</html>
