@@ -93,6 +93,35 @@ client. Run the tests both as root and as an ordinary user, so both the
 reserved-port path and the fallback run. Ledger's tests are in
 `backend/test/nfs.test.ts`.
 
+**A Python app** uses `assets/nfs_client.py` instead: the same client
+ported to one file, standard library only (Python 3.11+), with
+`assets/fake_nfs.py` and `assets/test_nfs_client.py` for its tests. Vendor
+the client into the app's package and the other two into its tests. It
+blocks, so call it from async code with `asyncio.to_thread`. Its errors are
+`NfsError`, worded for a person. It also carries the backup flow, so the app
+only says which files to send:
+
+- `check_target(server, export, directory, uid, gid, keep_days)` checks the
+  Settings form and returns `(target, {field: problem})`.
+- `test_target(t, app="MyApp")` is the **Test** button. It writes and deletes
+  a probe file, reports free space, and warns when no reserved port was
+  available.
+- `save_backup(t, backup_folder_name("myapp"), [(local_path, "rel/path"), …])`
+  does a run: it writes `.<folder>.tmp`, renames it, and removes folders
+  older than `keep_days`.
+- `list_backups(t)` lists the backups on the share and `fetch_backup(t,
+  name, dest)` copies one back for a restore. `list_backups` raises when
+  the NAS can't be reached; show that rather than an empty list.
+
+Its test settings are `NFS_CLIENT_PORT` (the fake server's port) and
+`NFS_CLIENT_RESERVED_PORT=0`. DMS, the wiki and the print server use it.
+
+**When the files to back up belong to root** (the print server's
+`/etc/cups`), the backup runs in a root oneshot, never in the web app. The
+page saves the settings and writes a `run-now` request, the same way it asks
+for an update (`references/updates.md`). Root needs no capability for the
+reserved port.
+
 **Only admins of the whole server choose an NFS export** (and a folder on the
 server): with no password, whoever picks the export and the uid can reach
 anything else on it, e.g. another organization's backups.

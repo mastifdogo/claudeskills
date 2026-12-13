@@ -24,7 +24,7 @@ changing a build script**, and again when a container misbehaves.
 | `.github/workflows/release.yml` | Tests, publishes a GitHub Release, rebuilds the template into the fixed `lxc-template` release when the middle number goes up (`assets/release.yml`) |
 | `.github/workflows/ci.yml` | Builds and checks the template on every push, publishing nothing (`assets/ci.yml`) |
 | `deploy/<app>-update` + `.service`, `.timer`, `.path` | If it updates itself: the root updater that installs new GitHub releases (`assets/update.*`) |
-| `deploy/<app>-backup.service` + `.timer` | If it backs up: one command run by the page, the timer and the updater (`assets/backup.*`); NFS without a mount (`assets/nfs-client.ts`) |
+| `deploy/<app>-backup.service` + `.timer` | If it backs up: one command run by the page, the timer and the updater (`assets/backup.*`); NFS without a mount (`assets/nfs-client.ts`, or `assets/nfs_client.py` for a Python app) |
 | `static/app.css`, `static/shell.js`, its pages | Ledger's look: the frame, the choose-your-password and Updates pages (`assets/ui/`); optional Wallhaven wallpapers (`references/wallpapers.md`) |
 | docs | How to create a container from it, in the user's words (`references/proxmox.md` has the commands) |
 
@@ -233,14 +233,16 @@ run it.
 
 - An unprivileged container can't mount NFS or SMB. Either the app connects
   itself (SMB with `smbclient`; NFS with `assets/nfs-client.ts`, an NFSv4.2
-  client with no dependencies), or the host mounts the share and passes a
-  folder in with `pct set <ctid> -mpN`.
+  client with no dependencies; a Python app vendors `assets/nfs_client.py`,
+  the same client in Python, which also does the backup run, list and fetch),
+  or the host mounts the share and passes a folder in with `pct set <ctid> -mpN`.
 - For NFS, give every unit that runs a backup `CAP_NET_BIND_SERVICE` and
   nothing else, so it connects from a reserved port and the NAS can keep
   "Allow non-root mount" off (`assets/backup.service`, and the commented
   lines in `assets/app.service`).
 - Only admins of the whole server choose an NFS export or a server folder.
-- Test against `assets/fake-nfs-server.ts`, as root and as an ordinary user.
+- Test against `assets/fake-nfs-server.ts` (Python: `assets/fake_nfs.py` with
+  `assets/test_nfs_client.py`), as root and as an ordinary user.
 - Tell the user the NAS steps and the security points in the reference: a
   dataset and NAS user of its own, one allowed address, and ZFS snapshots,
   since the app can delete its own backups.

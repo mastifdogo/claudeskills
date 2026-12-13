@@ -55,7 +55,7 @@ plugin/skills/proxmox-lxc-template/
   scripts/check-template.py     looks inside a finished template for those mistakes
   assets/                       first-boot script and units, an app unit, the updater and
                                 its units, backup units, an NFSv4.2 client and a fake NFS
-                                server for its tests, release and CI workflows, PostgreSQL
+                                server for its tests (TypeScript, and the same in Python), release and CI workflows, PostgreSQL
                                 source and small-container settings
   assets/ui/                    Ledger's stylesheet (app.css), the sidebar script, optional dark
                                 mode (theme.js: System, Light, Dark), and example
