@@ -40,9 +40,8 @@ chown 100990:100990 /mnt/pve/<share>/<dir>   # 100000 + the service user's UID i
 Do this before the first start, so first boot finds the directory writable.
 On an NFS share that maps users, set the mapping on the NAS instead.
 
-A NAS share for backups is mounted on the host and passed in the same way
-(the next free `mpN`), or the app connects to it itself: see
-`references/backups.md`. The container can't mount it.
+Backups don't use a bind mount: the app connects to an NFS export on the
+NAS itself (`references/backups.md`). The container can't mount one.
 
 ## Getting in
 

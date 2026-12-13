@@ -2,7 +2,7 @@
 
 How Ledger backs up its database to a NAS, written so any app in such a
 container can do the same. Ledger's own code is the reference:
-`backend/src/backup.ts` (the backup run, SMB, folder and Google Drive) and
+`backend/src/backup.ts` (the backup run) and
 `backend/src/nfs.ts` (the NFS client, copied here as `assets/nfs-client.ts`).
 
 ## The shape
@@ -20,42 +20,25 @@ container can do the same. Ledger's own code is the reference:
 - **Settings and the last run's outcome** live in a state directory
   (`/var/lib/myapp/backup`, mode 0700, owned by the service user), outside
   the database, so passwords and tokens are not inside the dumps.
-- **The page shows** the last run (ok / warning / error, per destination),
-  the newest backups at each destination, a **Test** button per destination,
-  and **Back up now**. A failed scheduled backup also goes on the dashboard.
-- **Restoring** lists the backups at each destination, fetches one into the
+- **The page shows** the NFS settings, the last run (ok / warning / error),
+  the newest backups on the export, a **Test** button and **Back up now**.
+  With no export set it says plainly that backups are off. A failed scheduled backup also goes on the dashboard.
+- **Restoring** lists the backups on the export, fetches one into the
   state directory, checks it (`pg_restore --list`), then restores it.
 
-## Why the container can't just mount the share
+## One destination: an NFS export the app connects to itself
 
-An unprivileged container can't mount NFS or SMB: the kernel refuses mounts
-of network filesystems from inside a user namespace. So there are two ways,
-and Ledger offers both (plus Google Drive as the off-site copy):
+Backups go to one place: an NFS export on the NAS, which the app reaches
+with its own NFSv4.2 client. An unprivileged container can't mount NFS (the
+kernel refuses network filesystems inside a user namespace), and the client
+needs no mount, so nothing is set up on the Proxmox host and the backup
+moves with the container.
 
-| | The app connects itself | The host mounts, the container gets a folder |
-|---|---|---|
-| Set up on | the NAS and the app's page | the NAS, the Proxmox host (`pct set … -mpN`) and the app |
-| Moves with the container | yes | no (redo on the new host) |
-| NAS sees | the container's IP address | the host's IP address |
-| How | SMB: `smbclient` (password in a 0600 file); NFS: `assets/nfs-client.ts` | any filesystem the host can mount |
-
-## SMB: `smbclient`, no mount
-
-Ledger runs `smbclient //server/share -A <auth file> -s <own smb.conf> -m SMB3 -c "<commands>"`:
-
-- The password goes in a file only the service user can read, deleted after
-  each run; never on the command line.
-- Give smbclient its own small `smb.conf` with its lock, state, cache and
-  private directories in the backup state directory: the sandboxed service
-  can't write anywhere else. With `RestrictAddressFamilies=AF_UNIX AF_INET
-  AF_INET6` it can't list network interfaces (netlink), so set
-  `interfaces = 127.0.0.1/8` and `name resolve order = host wins bcast`, or
-  it stops with "Could not determine network interfaces".
-- Map `NT_STATUS_*` codes to plain words (wrong password, no such share,
-  can't reach the server, disk full).
-- File names become part of smbclient's commands: refuse names with quotes,
-  semicolons or backslashes rather than quoting them.
-- Install `smbclient` in the template (`PACKAGES` and `REQUIRE`).
+Offer nothing else: no SMB share, no folder the host mounts in, no cloud
+drive. Every extra destination is another client to keep working, another
+set of settings on the page and another way for a restore to fail. An
+off-site copy is the NAS's job (TrueNAS Cloud Sync or replication of the
+backup dataset), not the app's.
 
 ## NFS: the app's own NFSv4.2 client, no mount
 
@@ -144,35 +127,13 @@ from a reserved port and the session worked; the backup was refused with
 permission denied, because uid 990 didn't own the dataset. On a new NAS,
 ask for the Test button's message.
 
-## The host mounts it instead
-
-On the NAS, share the dataset with the **Proxmox host's** IP address. On the
-host (or Datacenter → Storage → Add → NFS / SMB/CIFS, which mounts under
-`/mnt/pve/<id>`):
-
-```sh
-mkdir -p /mnt/nas-myapp
-echo '192.168.1.20:/mnt/tank/myapp-backups /mnt/nas-myapp nfs4 defaults,_netdev 0 0' >> /etc/fstab
-mount /mnt/nas-myapp
-chown 100990:100990 /mnt/nas-myapp      # 100000 + the service user's UID; or Mapall on the NAS
-pct set <ctid> -mp1 /mnt/nas-myapp,mp=/mnt/backups
-pct reboot <ctid>
-```
-
-Use the next free `mpN` (`mp0` is usually the data directory). In the app,
-the folder is `/mnt/backups`; the units have `ReadWritePaths=-/mnt` for it,
-and the app accepts only paths under the roots it allows (Ledger:
-`/app/csv_data` and `/mnt`). Check the folder exists and is writable before
-a backup, and if its parent is missing say "is the share mounted into the
-container?".
-
 ## Setting up the NAS (TrueNAS)
 
 1. A dataset of its own for the backups.
 2. NFS: **System → Services → NFS**, enable NFSv4 (it serves 4.2). Leave
-   **Allow non-root mount** off. SMB: a share and a NAS user of its own.
-3. The share: **Networks/Hosts** = the one address that needs it (the
-   container's, or the host's when the host mounts it). **Mapall
+   **Allow non-root mount** off.
+3. The share: **Networks/Hosts** = the container's address, and no
+   other. **Mapall
    User/Group** = a NAS user of its own that owns only this dataset, with
    write permission on it (Datasets → Permissions → Edit). Without Mapall
    the app's uid/gid (990 by default) must own the folder instead.
@@ -191,15 +152,15 @@ message names the folder's owner and the uid sent); "no export" → path or allo
 - **NFS has no password.** The NAS trusts the IP address and the claimed
   uid. Limit the share to one address; use Mapall to a dedicated user so a
   compromise stays inside one dataset.
-- **NFS (`sec=sys`) and SMB without encryption are readable on the wire**,
+- **NFS (`sec=sys`) is readable on the wire**,
   and the dump holds everything. Keep the NAS on a trusted network or VLAN,
   or reach it over WireGuard/Tailscale.
 - **The app can delete its backups** (it removes old ones), so a
   compromised app can too. ZFS snapshots on the NAS can't be touched over
-  NFS or SMB: they are the real protection. Add an off-site copy (Google
-  Drive) as well.
+  NFS: they are the real protection. Add an off-site copy from the NAS
+  (Cloud Sync or replication) as well.
 - **Don't turn on "Allow non-root mount"** to make it work: it lets any
   program on any allowed machine reach every export as any uid. Give the
   service `CAP_NET_BIND_SERVICE` instead.
-- **Don't use no_root_squash / Maproot = root** for the host mount: root on
-  the host would then own the share. Use Mapall or `chown 100990:100990`.
+- **Don't use no_root_squash / Maproot = root**: whoever claims root would
+  then own the share. Use Mapall to a dedicated user.

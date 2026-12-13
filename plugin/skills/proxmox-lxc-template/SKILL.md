@@ -1,6 +1,6 @@
 ---
 name: proxmox-lxc-template
-description: Build a ready-to-run Proxmox LXC container template (a Debian rootfs .tar.zst with an application, its database and first-boot setup pre-installed), publish it from GitHub Actions, have containers update themselves from GitHub releases, and get a container made from it running, with Ledger's release process and Ledger's web look so every such container works and looks alike. Use when asked to package an app or service as a Proxmox container or CT template, build or fix an LXC template or its build script, set up first-boot provisioning or an updater that installs new releases inside the container, back it up to a NAS (NFS or SMB share, or a host mount) or Google Drive, push or tag a release of such an app, style its web pages, or debug a container made from such a template (can't log in on the console, service won't start, Tailscale or bind mounts not working, not reachable on the network, NFS backups refused).
+description: Build a ready-to-run Proxmox LXC container template (a Debian rootfs .tar.zst with an application, its database and first-boot setup pre-installed), publish it from GitHub Actions, have containers update themselves from GitHub releases, and get a container made from it running, with Ledger's release process and Ledger's web look so every such container works and looks alike. Use when asked to package an app or service as a Proxmox container or CT template, build or fix an LXC template or its build script, set up first-boot provisioning or an updater that installs new releases inside the container, back it up to an NFS export on a NAS, push or tag a release of such an app, style its web pages, or debug a container made from such a template (can't log in on the console, service won't start, Tailscale or bind mounts not working, not reachable on the network, NFS backups refused).
 ---
 
 # Proxmox LXC templates
@@ -54,9 +54,9 @@ Ask, or read from the repository, before writing anything:
   read it (pitfall 15). First boot generates the admin password into a
   root-only file; the first sign-in makes the admin choose their own (4
   characters or more). The Proxmox console is text only.
-- **Where backups go**: a NAS (NFS or SMB), a folder the host mounts in,
-  Google Drive, or several. The container can't mount a share itself:
-  see section 7 and `references/backups.md`.
+- **Where backups go**: an NFS export on the NAS, and nowhere else. The
+  container can't mount it; the app connects itself: see section 7 and
+  `references/backups.md`.
 - **How it updates**: nothing, or an updater inside the container that
   installs new GitHub releases. A template is used for months, so a service
   people rely on should update itself: see section 5 and
@@ -226,21 +226,21 @@ API, no key, safe-for-work only), the server downloads them
 
 Read `references/backups.md` before writing a backup. In short: one command
 (`<app> backup run`) makes a folder per run (the dump, written under a
-temporary name and renamed when complete), sends it to each destination the
+temporary name and renamed when complete), sends it to the NFS export the
 admin chose, removes ones older than the days they set, and records the
 outcome for the page. The page, `assets/backup.timer` and the updater all
 run it.
 
-- An unprivileged container can't mount NFS or SMB. Either the app connects
-  itself (SMB with `smbclient`; NFS with `assets/nfs-client.ts`, an NFSv4.2
-  client with no dependencies; a Python app vendors `assets/nfs_client.py`,
-  the same client in Python, which also does the backup run, list and fetch),
-  or the host mounts the share and passes a folder in with `pct set <ctid> -mpN`.
+- **NFS only.** An unprivileged container can't mount NFS, so the app
+  connects itself: `assets/nfs-client.ts`, an NFSv4.2 client with no
+  dependencies, or for a Python app `assets/nfs_client.py`, the same client
+  in Python, which also does the backup run, list and fetch. No SMB, no host
+  mount, no cloud drive: an off-site copy is the NAS's job.
 - For NFS, give every unit that runs a backup `CAP_NET_BIND_SERVICE` and
   nothing else, so it connects from a reserved port and the NAS can keep
   "Allow non-root mount" off (`assets/backup.service`, and the commented
   lines in `assets/app.service`).
-- Only admins of the whole server choose an NFS export or a server folder.
+- Only admins of the whole server choose the NFS export.
 - On NFS "permission denied", say whose folder it is against the uid/gid
   sent (the Python client does this; in TypeScript append `accessHint`):
   the fix is Mapall on the export or matching ids, not root.
@@ -278,8 +278,8 @@ build so new containers are right.
   the template on a real Proxmox host yourself; if nobody has, say so, and
   list what to look at on the first boot: the console login, `systemctl
   status <app>-firstboot <app>`, the web page.
-- If it backs up: a backup was run against each kind of destination it
-  offers (real or fake server; say which), old ones were removed, and one
+- If it backs up: a backup was run against an NFS export (real or the
+  fake server; say which), old ones were removed, and one
   was restored.
 - Its pages use `assets/ui/` and were looked at in light and dark, desktop
   and phone.
