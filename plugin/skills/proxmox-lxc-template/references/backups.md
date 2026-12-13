@@ -126,10 +126,23 @@ reserved port.
 server): with no password, whoever picks the export and the uid can reach
 anything else on it, e.g. another organization's backups.
 
+**Permission denied** (NFS4ERR_ACCESS) means the connection, port and
+session all worked; the uid/gid the app sends can't write to the folder.
+`test_target` and `save_backup` then read the folder's owner, group and mode
+and add them to the message, with the fix: e.g. "/mnt/Storage/Backups/Wiki
+belongs to 3000:3000 (mode 755) and Wiki writes as uid 990, gid 990. On the
+NAS, set the export's Mapall User and Mapall Group to 3000 and 3000 …". In
+TypeScript, catch `NfsError` with `status === 13` and append
+`await accessHint(c, target, directory, "MyApp")`. A folder owned by root
+can't be fixed with Mapall to root: give the dataset an ordinary owner. The
+fake servers' `read_only` / `readOnly` set of folders plays this.
+
 What was tested: Ledger's client against this fake server, and the
-capability set-up with `setpriv` (EACCES without it, port 900 with it). Not
-yet against a real NAS: on the first real use, ask for the Test button's
-message.
+capability set-up with `setpriv` (EACCES without it, port 900 with it).
+Against TrueNAS (the Wiki, in an unprivileged container): the connection
+from a reserved port and the session worked; the backup was refused with
+permission denied, because uid 990 didn't own the dataset. On a new NAS,
+ask for the Test button's message.
 
 ## The host mounts it instead
 
@@ -160,14 +173,17 @@ container?".
    **Allow non-root mount** off. SMB: a share and a NAS user of its own.
 3. The share: **Networks/Hosts** = the one address that needs it (the
    container's, or the host's when the host mounts it). **Mapall
-   User/Group** = a NAS user of its own that owns only this dataset.
+   User/Group** = a NAS user of its own that owns only this dataset, with
+   write permission on it (Datasets → Permissions → Edit). Without Mapall
+   the app's uid/gid (990 by default) must own the folder instead.
 4. **Data Protection → Periodic Snapshot Tasks** on the dataset, e.g. daily,
    kept 30 days.
 5. Press **Test** in the app.
 
 Tell the user these steps on the app's page (a `<details>` under the NFS
 settings) and in its docs, and map the app's errors to them: "not permitted"
-→ owner or Mapall; "no export" → path or allowed hosts; "doesn't offer NFS
+→ reserved port or allowed hosts; "permission denied" → owner or Mapall (the
+message names the folder's owner and the uid sent); "no export" → path or allowed hosts; "doesn't offer NFS
 4.2" → turn on NFSv4; "refused the connection" → service off or firewall.
 
 ## Security, to tell the user

@@ -272,3 +272,11 @@ connect itself from a reserved port, with `CAP_NET_BIND_SERVICE` (and no
 other capability) in its units, or mount the share on the Proxmox host and
 pass a folder in with `pct set <ctid> -mpN`. Both are in
 `references/backups.md`.
+
+**"permission denied (check the export's owner or Mapall user)"** comes
+after the connection worked: the uid/gid the app sends (990 by default)
+doesn't own the folder or can't write to it. On TrueNAS set the export's
+Mapall User and Group (Shares → NFS → edit → Advanced Options) to the
+dataset's owner, or set the app's uid/gid to the owner's; a root-owned
+dataset needs an ordinary owner first. The clients' message names the
+folder's owner and mode.

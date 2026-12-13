@@ -241,6 +241,9 @@ run it.
   "Allow non-root mount" off (`assets/backup.service`, and the commented
   lines in `assets/app.service`).
 - Only admins of the whole server choose an NFS export or a server folder.
+- On NFS "permission denied", say whose folder it is against the uid/gid
+  sent (the Python client does this; in TypeScript append `accessHint`):
+  the fix is Mapall on the export or matching ids, not root.
 - Test against `assets/fake-nfs-server.ts` (Python: `assets/fake_nfs.py` with
   `assets/test_nfs_client.py`), as root and as an ordinary user.
 - Tell the user the NAS steps and the security points in the reference: a
