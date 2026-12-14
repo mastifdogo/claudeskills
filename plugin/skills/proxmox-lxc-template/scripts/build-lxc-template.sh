@@ -20,14 +20,15 @@ APP_USER_UID=990                # fixed, so a host directory can be chown'ed for
 # everything, including what a person notices only when it is missing:
 #   systemd-sysv  init          login     the console's login prompt (not default from Debian 13)
 #   dbus          systemctl     iproute2, ifupdown, isc-dhcp-client   Proxmox's network setup
-PACKAGES=(systemd-sysv dbus login iproute2 iputils-ping ifupdown isc-dhcp-client openssh-server ca-certificates curl less nano procps tzdata)
+PACKAGES=(systemd-sysv dbus login iproute2 iputils-ping ifupdown isc-dhcp-client openssh-server ca-certificates curl caddy less nano procps tzdata)
 # A newer PostgreSQL than the distribution's, from apt.postgresql.org; empty for none.
 PG_VERSION=""
 # Units to enable in the image.
-UNITS=("$APP-firstboot.service" "$APP.service")
+UNITS=("$APP-firstboot.service" "$APP.service" caddy.service)
 # With the updater (references/updates.md), add: "$APP-update.timer" "$APP-update.path"
 # Files that must exist in the finished image; the build fails if one is missing.
-REQUIRE=(usr/bin/login "usr/local/bin/$APP" "usr/local/sbin/$APP-firstboot")
+REQUIRE=(usr/bin/login "usr/local/bin/$APP" "usr/local/sbin/$APP-firstboot" usr/bin/caddy "usr/local/sbin/$APP-tls"
+	"etc/systemd/system/caddy.service.d/$APP.conf")
 # With the updater, add: "usr/local/sbin/$APP-update" "etc/$APP/update-repo"
 # 1 if the application's installer downloads anything (a voice model, a
 # runtime): the image then gets name resolution while the installer runs.
@@ -174,6 +175,18 @@ for f in ${REQUIRE[*]}; do need "\$f"; done
 for u in ${UNITS[*]}; do
 	in_root systemctl is-enabled "\$u" >/dev/null || { echo "\$u is not enabled in the image" >&2; exit 1; }
 done
+# HTTPS (references/https.md): Caddy may open 80 and 443 as its own user,
+# and no certificate authority is in the image. Running caddy, even
+# "caddy validate", creates one: nothing in the build may do that.
+[ "\$(in_root id -un caddy)" = caddy ] || { echo "the image has no caddy user" >&2; exit 1; }
+in_root sh -c 'grep -q "^AmbientCapabilities=.*CAP_NET_BIND_SERVICE" /usr/lib/systemd/system/caddy.service /lib/systemd/system/caddy.service 2>/dev/null' ||
+	{ echo "caddy.service does not grant CAP_NET_BIND_SERVICE" >&2; exit 1; }
+for d in var/lib/caddy/.local var/lib/caddy/.config root/.local/share/caddy root/.config/caddy; do
+	[ ! -e "\$root/\$d" ] || { echo "the image contains Caddy data (/\$d): a certificate authority must never be built in" >&2; exit 1; }
+done
+if find "\$root/var/lib/caddy" "\$root/root" "\$root/etc/caddy" \\( -name '*.key' -o -name 'root.crt' -o -name 'intermediate.crt' \\) 2>/dev/null | grep -q .; then
+	echo "the image contains certificate or key files under /var/lib/caddy, /root or /etc/caddy" >&2; exit 1
+fi
 # And that it runs: the same binary, user and libraries the container will have.
 if [ -n "$SMOKE_TEST" ]; then
 	in_root runuser -u $APP -- sh -c 'cd /tmp && $SMOKE_TEST' || { echo "the smoke test failed inside the image" >&2; exit 1; }

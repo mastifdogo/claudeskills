@@ -278,3 +278,21 @@ Mapall User and Group (Shares → NFS → edit → Advanced Options) to the
 dataset's owner, or set the app's uid/gid to the owner's; a root-owned
 dataset needs an ordinary owner first. The clients' message names the
 folder's owner and mode.
+
+## 20. "Your connection is not private", or a client refuses the container
+
+**Why.** The container answers only over HTTPS, with a certificate from a
+certificate authority made in that container (`references/https.md`). A
+device or program that hasn't been told to trust its root warns or refuses.
+After the container is rebuilt from the template the root is a new one, and
+a browser that visited the old one refuses outright for 30 days (HSTS).
+`curl` failing on `https://<ip>/` while `https://<name>/` works means the
+address isn't one of the certificate's names.
+
+**Fix.** On the device: download `http://<name>/ca.crt`, compare its SHA-256
+with the console's (`<app>-tls fingerprint`), install it as a trusted root.
+For a program: give it the file (`NODE_EXTRA_CA_CERTS`, `--cacert`,
+`cafile=`), never a "don't verify" switch. For a missing name:
+`<app>-tls add-name NAME`. Android apps ignore user-installed roots unless
+their network security config allows them. `bind: permission denied` from
+Caddy is nesting: see the end of `references/https.md`.

@@ -7,7 +7,7 @@ listed by this repository's marketplace (`.claude-plugin/marketplace.json`).
 
 | Skill | What it is for |
 |---|---|
-| [`proxmox-lxc-template`](plugin/skills/proxmox-lxc-template/) | Package an application as a ready-to-run Proxmox LXC container template: the build script, first-boot setup, publishing from GitHub Actions, updating itself from GitHub releases, backups to an NFS export on a NAS, and fixing a container that misbehaves. Releases the way Ledger does (the template rebuilt into one fixed release when the middle number goes up, pages-only releases), and gives the app Ledger's web look so every container looks alike. Written from getting a real one running, mistakes included. |
+| [`proxmox-lxc-template`](plugin/skills/proxmox-lxc-template/) | Package an application as a ready-to-run Proxmox LXC container template: the build script, first-boot setup, HTTPS through Caddy with a certificate authority made in each container (as DMS does), publishing from GitHub Actions, updating itself from GitHub releases, backups to an NFS export on a NAS, and fixing a container that misbehaves. Releases the way Ledger does (the template rebuilt into one fixed release when the middle number goes up, pages-only releases), and gives the app Ledger's web look so every container looks alike. Written from getting a real one running, mistakes included. |
 | [`ledger-module`](plugin/skills/ledger-module/) | Build, change, check and release modules for [Ledger](https://github.com/mastifdogo/Bookeeping), the self-hosted bookkeeping app. |
 | [`ledger-ui`](plugin/skills/ledger-ui/) | Small changes to Ledger's own web pages (layout, wording, a toggle, a column) with as little reading as possible: a map of which file is which page, the house style, and two scripts that serve a scratch Ledger and screenshot pages. Such a change ships as a pages-only release, with no restart. |
 | [`quickbooks-to-ledger`](plugin/skills/quickbooks-to-ledger/) | Turn QuickBooks exports into a Ledger database dump that can be restored in Ledger. |
@@ -51,9 +51,12 @@ plugin/skills/proxmox-lxc-template/
   references/ui-style.md        Ledger's look for the app's pages: frame, classes, rules
   references/backups.md         backups to an NFS export on a NAS, without a mount;
                                 the NAS set-up, and the security points
+  references/https.md           HTTPS as DMS does it: Caddy on 80/443, the app on 127.0.0.1,
+                                a certificate authority made at first boot, /ca.crt, names
   scripts/build-lxc-template.sh starting point for a template build (mmdebstrap)
   scripts/check-template.py     looks inside a finished template for those mistakes
-  assets/                       first-boot script and units, an app unit, the updater and
+  assets/                       first-boot script and units, an app unit, tls.sh and Caddy's
+                                drop-in (HTTPS), the updater and
                                 its units, backup units, an NFSv4.2 client and a fake NFS
                                 server for its tests (TypeScript, and the same in Python), release and CI workflows, PostgreSQL
                                 source and small-container settings

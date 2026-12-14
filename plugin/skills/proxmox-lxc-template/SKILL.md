@@ -1,6 +1,6 @@
 ---
 name: proxmox-lxc-template
-description: Build a ready-to-run Proxmox LXC container template (a Debian rootfs .tar.zst with an application, its database and first-boot setup pre-installed), publish it from GitHub Actions, have containers update themselves from GitHub releases, and get a container made from it running, with Ledger's release process and Ledger's web look so every such container works and looks alike. Use when asked to package an app or service as a Proxmox container or CT template, build or fix an LXC template or its build script, set up first-boot provisioning or an updater that installs new releases inside the container, back it up to an NFS export on a NAS, push or tag a release of such an app, style its web pages, or debug a container made from such a template (can't log in on the console, service won't start, Tailscale or bind mounts not working, not reachable on the network, NFS backups refused).
+description: Build a ready-to-run Proxmox LXC container template (a Debian rootfs .tar.zst with an application, its database and first-boot setup pre-installed), publish it from GitHub Actions, have containers update themselves from GitHub releases, and get a container made from it running, with Ledger's release process and Ledger's web look so every such container works and looks alike. Use when asked to package an app or service as a Proxmox container or CT template, build or fix an LXC template or its build script, set up first-boot provisioning, HTTPS with a certificate authority per container (Caddy), or an updater that installs new releases inside the container, back it up to an NFS export on a NAS, push or tag a release of such an app, style its web pages, or debug a container made from such a template (can't log in on the console, service won't start, Tailscale or bind mounts not working, not reachable on the network, NFS backups refused).
 ---
 
 # Proxmox LXC templates
@@ -20,7 +20,8 @@ changing a build script**, and again when a container misbehaves.
 |---|---|
 | `deploy/lxc-template/build-lxc-template.sh` | Builds the template with `mmdebstrap` (start from `scripts/build-lxc-template.sh`) |
 | `deploy/lxc-template/<app>-firstboot.sh` + `.service` | Runs once in each new container: database, secrets, first login (`assets/firstboot.*`) |
-| `deploy/<app>.service` | The application's systemd unit (`assets/app.service`) |
+| `deploy/<app>.service` | The application's systemd unit (`assets/app.service`), listening on 127.0.0.1 only |
+| `deploy/<app>-tls` + `caddy-<app>.conf` | HTTPS: Caddy in front with a certificate authority made in each container (`assets/tls.sh`, `assets/caddy.conf`; `references/https.md`) |
 | `.github/workflows/release.yml` | Tests, publishes a GitHub Release, rebuilds the template into the fixed `lxc-template` release when the middle number goes up (`assets/release.yml`) |
 | `.github/workflows/ci.yml` | Builds and checks the template on every push, publishing nothing (`assets/ci.yml`) |
 | `deploy/<app>-update` + `.service`, `.timer`, `.path` | If it updates itself: the root updater that installs new GitHub releases (`assets/update.*`) |
@@ -37,7 +38,10 @@ call. Keep the repository's own conventions where it has them.
 Ask, or read from the repository, before writing anything:
 
 - **What runs**: the program and how it starts (one long-running service? a
-  timer?), the port it listens on, the user it should run as.
+  timer?), the port it listens on, the user it should run as. It is reached
+  only over HTTPS, through Caddy (section 9); list every client that is not
+  a browser (a phone app, another server), since each must trust the
+  container's certificate.
 - **What it needs installed**: runtime (ship it inside the release rather
   than using the distribution's, so the version is yours), database, other
   packages. Every package is asked for explicitly: see pitfall 1.
@@ -124,9 +128,12 @@ needing a Proxmox host.
   reach the container could take the account. Never ship a known password;
 - checks the data directory is writable by the service user and says so
   plainly if not (the usual bind-mount ownership mistake);
-- replaces `/etc/motd` with where things are: URL, login, logs, users, and
-  writes `/etc/issue` so the console shows the web address above the login
-  prompt;
+- runs `<app>-tls setup` (section 9): the certificate's names, the
+  Caddyfile and the container's own certificate authority, never made in the
+  image;
+- replaces `/etc/motd` with where things are: the https URL, `/ca.crt` and
+  the root's SHA-256 fingerprint, login, logs, users, and writes
+  `/etc/issue` so the console shows the same above the login prompt;
 - writes the state file last, so a failed run is retried at the next boot.
   The state file is on the container's own disk, never in a data directory
   that may be a mount (pitfall 14).
@@ -279,7 +286,29 @@ the one-time fix for the container they already have (through
 `pct enter <ctid>` on the host, which needs no login), and the fix in the
 build so new containers are right.
 
-## 9. What "done" means
+## 9. HTTPS
+
+Every container is reached only over HTTPS, as DMS is. Read
+`references/https.md`. In short: Caddy from Debian listens on 80 and 443 and
+passes requests to the app on `127.0.0.1`; `tls internal` certificates come
+from a certificate authority Caddy creates in each container at first boot
+(never in the image, never in a backup); port 80 serves only the public root
+at `/ca.crt` and redirects everything else; HSTS for 30 days.
+
+- Copy `assets/tls.sh` as `/usr/local/sbin/<app>-tls` and `assets/caddy.conf`
+  as `caddy.service.d/<app>.conf`; add `caddy` to the packages and
+  `caddy.service` to the enabled units.
+- First boot runs `<app>-tls setup` and puts the https address, `/ca.crt`
+  and the root's fingerprint in `/etc/motd` and `/etc/issue`.
+- The installer brings an install from before HTTPS over on a running
+  system (installs Caddy, `setup`, restarts Caddy and the app); the build
+  asserts no CA or key is in the image.
+- The app trusts `X-Forwarded-For` only from 127.0.0.1, sets `Secure`
+  cookies behind `X-Forwarded-Proto: https`, and shows the fingerprint and
+  `/ca.crt` on its Settings. Every non-browser client trusts the root (or a
+  root the user confirmed); none switches checking off.
+
+## 10. What "done" means
 
 - The build script ran (in CI if not locally) and `check-template.py` passes.
 - If it updates itself: the updater was run against real releases (install,
@@ -296,5 +325,10 @@ build so new containers are right.
   dark, desktop and phone.
 - A release was pushed as `references/releasing.md` says, and the release
   (and template release) checked for its assets.
+- It answers only over HTTPS: http redirects, `/ca.crt` downloads and its
+  fingerprint matches the console's, the app's own port is closed to the
+  network, and every client besides browsers still connects (say which you
+  tried).
 - The docs tell someone who has never seen the repository how to get from
-  the release page to a logged-in application.
+  the release page to a logged-in application, including trusting the root
+  certificate on each device.

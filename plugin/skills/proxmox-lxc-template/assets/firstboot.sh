@@ -78,21 +78,36 @@ if ! runuser -u "$APP" -- sh -c "touch $DATA_DIR/.write-test && rm $DATA_DIR/.wr
 	log "         On the Proxmox host: chown $((100000 + $(id -u "$APP"))):$((100000 + $(id -g "$APP"))) <the mounted directory>"
 fi
 
+# --- HTTPS (references/https.md) ---------------------------------------------
+# The certificate's names, the Caddyfile and Caddy's certificate authority:
+# made here, in this container, never in the image. Caddy starts after this.
+$APP-tls setup || { log "could not set up HTTPS"; exit 1; }
+[ -s /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt ] || { log "Caddy did not create its certificate authority"; exit 1; }
+web=$($APP-tls url)
+first=$($APP-tls names | head -n1)
+fingerprint=$($APP-tls fingerprint)
+
 # Above the console's login prompt, so nobody has to log in to find the web
-# page. agetty replaces \4 with the container's IPv4 address each time the
-# prompt is drawn.
+# page and the fingerprint to check the root certificate against. agetty
+# replaces \4 with the container's IPv4 address each time the prompt is drawn.
 cat >/etc/issue <<ISSUE
 Debian GNU/Linux \\n \\l
 
-  $APP: open http://\\4:8080/ in a web browser
+  $APP: open https://\\4/ in a web browser
+  Its root certificate: http://\\4/ca.crt   SHA-256:
+  $fingerprint
 
 ISSUE
 
 cat >/etc/motd <<MOTD
 
   $APP
-  Web:     http://<this container's address>:8080/   (hostname -I)
-  Login:   $login_note
+  Web:       $web
+  Root cert: http://$first/ca.crt   install it once on every device,
+             after comparing its SHA-256 fingerprint with this one:
+             $fingerprint
+  Names:     $APP-tls names | add-name NAME | remove-name NAME
+  Login:     $login_note
   Logs:    journalctl -u $APP -f
   Data:    $DATA_DIR
 
