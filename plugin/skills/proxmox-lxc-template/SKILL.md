@@ -24,7 +24,8 @@ changing a build script**, and again when a container misbehaves.
 | `deploy/<app>-tls` + `caddy-<app>.conf` + `caddy-install.sh` | HTTPS: Caddy 2.11.9 in front with a certificate authority made in each container (`assets/tls.sh`, `assets/caddy.conf`, `assets/caddy-install.sh`; `references/https.md`) |
 | `.github/workflows/release.yml` | Tests, publishes a GitHub Release, rebuilds the template into the fixed `lxc-template` release when the middle number goes up (`assets/release.yml`) |
 | `.github/workflows/ci.yml` | Builds and checks the template on every push, publishing nothing (`assets/ci.yml`) |
-| `deploy/<app>-update` + `.service`, `.timer`, `.path` | If it updates itself: the root updater that installs new GitHub releases (`assets/update.*`) |
+| `deploy/<app>-update` + `.service`, `.timer`, `.path` | If it updates itself: the root updater that installs new GitHub releases, from a private repository too with a read-only token saved on the Updates page (`assets/update.*`) |
+| `deploy/pve-template.sh` | For the Proxmox host: downloads the template from a private repository with a token, and puts the token into a new container before its first start (`assets/pve-template.sh`, `references/proxmox.md`) |
 | `deploy/<app>-backup.service` + `.timer` | If it backs up: one command run by the page, the timer and the updater (`assets/backup.*`); NFS without a mount (`assets/nfs-client.ts`, or `assets/nfs_client.py` for a Python app) |
 | `static/app.css`, `static/shell.js`, its pages | Ledger's look: the frame with its full-width window, Settings' tabs, the choose-your-password and Updates pages (`assets/ui/`); optional Wallhaven wallpapers (`references/wallpapers.md`) |
 | docs | How to create a container from it, in the user's words (`references/proxmox.md` has the commands) |
@@ -209,6 +210,15 @@ The repository comes from a root-owned file, never from the app.
 - Test it against the repository's real releases as the reference
   describes (scratch paths, fake `systemctl`, a stopped health server for
   the rollback), and say which cases you ran.
+- **Private repositories work too.** The Updates page takes a read-only
+  fine-grained token (Contents: Read-only, that repository only) and hands
+  it over as a request file; the updater keeps it in
+  `/etc/<app>/github-token` (root, 0600), and with it uses GitHub's API for
+  the release and its assets, sending the token to the API host only, never
+  on a command line or into a message. Without one it uses the redirect as
+  before. New containers get the token from the host before their first
+  start (`deploy/pve-template.sh token <ctid>`). Read "A private
+  repository" in `references/updates.md`.
 
 ## 6. The web pages: Ledger's look
 

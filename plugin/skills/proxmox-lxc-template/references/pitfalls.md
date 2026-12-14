@@ -108,9 +108,10 @@ address. An updater that checks the app and several plugins, plus a person
 pressing "check now", uses that up. The 403 clears within the hour.
 
 **Fix.** Read the `x-ratelimit-remaining` and `x-ratelimit-reset` headers and
-say so in the error, with the time to try again. Accept an optional token
-from the environment file (5,000 an hour), send it only to GitHub's API
-host, and document it. Don't ask GitHub more often than needed; a source
+say so in the error, with the time to try again. Take the token saved on
+the Updates page (`references/updates.md`, "A private repository"; 5,000
+an hour, and the only way to read a private repository), or one from the
+environment file, send it only to GitHub's API host, and document it. Don't ask GitHub more often than needed; a source
 archive URL on the API host counts too.
 
 ## 10. Tailscale (or anything needing a device) won't start in the container
@@ -201,7 +202,10 @@ console's only job to say where that page is:
   someone uses it anyone who can reach the container can take the account:
   don't.
 - Keys, tokens and other settings are saved from that page into the
-  application's database, not typed into `/etc/<app>/<app>.env`.
+  application's database, not typed into `/etc/<app>/<app>.env`. The one
+  exception is the GitHub token for a private repository: the page hands it
+  to the root updater, which keeps it in `/etc/<app>/github-token` (root,
+  0600), where the app can't read it back.
 - `/etc/issue` shows the address above the login prompt:
   `http://\4:8080/` (agetty replaces `\4` with the container's IPv4
   address each time it draws the prompt).

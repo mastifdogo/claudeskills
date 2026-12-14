@@ -2,7 +2,7 @@
 <!-- The frame every page uses: the sidebar and the full-width page window with
      its title bar. It shows the Updates page each container has, which is a tab
      of Settings (/settings/updates), as in Ledger (references/updates.md: it
-     writes run-now and auto, and reads status.json). settings.html is another
+     writes run-now, auto and github-token, and reads status.json). settings.html is another
      tab of the same row. Replace "myapp", the links and the sample status with
      the application's own. -->
 <html lang="en">
@@ -75,6 +75,16 @@
 							</div>
 							<label class="inline"><input type="checkbox" name="auto" /> Install new releases automatically, once a night</label>
 						</div>
+						<form method="post" action="/updates/token" class="card">
+							<h2>GitHub token</h2>
+							<p class="small">Needed once the repository is private: a fine-grained token with read-only access to Contents of <span class="mono">owner/myapp</span> only. The updater keeps it where only it can read it, and checks for updates with it as soon as it is saved.</p>
+							<p class="small"><span class="badge ok">Saved</span> A token is saved.</p>
+							<div class="toolbar">
+								<input name="token" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…" aria-label="GitHub token" />
+								<button class="primary" type="submit">Save token</button>
+								<button type="submit" name="clear" value="1" title="Forget the saved token">Remove</button>
+							</div>
+						</form>
 						<h2>History</h2>
 						<div class="table-wrap">
 							<table>

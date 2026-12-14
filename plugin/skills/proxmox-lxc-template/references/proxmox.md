@@ -5,6 +5,8 @@ inside a container. `<ctid>` is the container's number.
 
 ## Get the template onto the host
 
+A public repository:
+
 ```sh
 cd /var/lib/vz/template/cache
 wget https://github.com/<owner>/<repo>/releases/download/<tag>/<template>.tar.zst
@@ -13,6 +15,25 @@ sha256sum <template>.tar.zst      # compare with SHA256SUMS on the release
 
 Or in the GUI: the storage → CT Templates → Download from URL (paste the URL
 and the SHA-256) or Upload. It then appears when creating a container.
+
+A private repository has no public link: the download goes through GitHub's
+API with a token (fine-grained, that one repository, **Contents:
+Read-only**; the same token the container will keep). The repository ships
+`deploy/pve-template.sh` (`assets/pve-template.sh`, with `REPO` and `APP`
+filled in), fetched with the same token:
+
+```sh
+read -rs GITHUB_TOKEN && export GITHUB_TOKEN     # paste the token, then Enter
+curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github.raw" \
+  -o pve-template.sh https://api.github.com/repos/<owner>/<repo>/contents/deploy/pve-template.sh
+sh pve-template.sh download        # into /var/lib/vz/template/cache, checked against SHA256SUMS
+```
+
+The script finds the `lxc-template` release's assets through the API, downloads
+`debian-13-<app>_amd64.tar.zst` and `SHA256SUMS` by asset id (token in a
+header file, never on a command line), checks the checksum and moves the
+template into place. It needs only curl and perl's JSON::PP, which every
+Proxmox host has. GUI downloads can't send a token.
 
 ## Create the container
 
@@ -27,8 +48,15 @@ pct create <ctid> local:vztmpl/<template>.tar.zst \
   --hostname <name> --unprivileged 1 --features nesting=1 \
   --cores 1 --memory 512 --swap 256 --rootfs local-lvm:8 \
   --net0 name=eth0,bridge=vmbr0,ip=dhcp --password
+sh pve-template.sh token <ctid>    # a private repository: the token, before the first start
 pct start <ctid>
 ```
+
+`pve-template.sh token <ctid>` writes `/etc/<app>/github-token` (0600, owned
+by the container's root) into the stopped container's filesystem with `pct
+mount`, so first boot's update check can read the private repository; on a
+running container it uses `pct exec`. Without it the container starts
+anyway, and its Updates page asks for a token.
 
 ## Data on the host (bind mount)
 

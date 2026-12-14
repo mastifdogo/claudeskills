@@ -27,13 +27,15 @@ installer:
 
 | Directory | Owner, mode | Holds |
 |---|---|---|
-| `/var/lib/myapp/update-config` | `myapp:myapp 0750` | what the app asks for: `run-now`, `auto` |
+| `/var/lib/myapp/update-config` | `myapp:myapp 0750` | what the app asks for: `run-now`, `auto`, `github-token` |
 | `/var/lib/myapp/update-status` | `root:myapp 0750` | `status.json`, written by the updater, read by the app |
 | `/var/cache/myapp-update` | `root:root 0700` | downloads and the previous version, for rolling back |
 
-and one root-owned file, `/etc/myapp/update-repo` (`owner/name`), written
+and two root-owned files: `/etc/myapp/update-repo` (`owner/name`), written
 by the installer from a variable such as `MYAPP_UPDATE_REPO`, so a fork can
-update from itself.
+update from itself; and `/etc/myapp/github-token` (`root:root 0600`), a
+read-only GitHub token for a private repository, which only the updater
+writes (see "A private repository" below).
 
 ## Rules, each for a reason
 
@@ -47,12 +49,12 @@ update from itself.
 - **Delete a request before acting on it.** A `.path` unit restarts the
   service while the file exists; an update that fails would otherwise be
   retried in a loop.
-- **Find the latest release without the API.**
+- **Find the latest release without the API, unless there is a token.**
   `https://github.com/<repo>/releases/latest` redirects to
   `/releases/tag/<tag>`, skipping drafts and pre-releases, and assets come
   from `/releases/download/<tag>/<name>`. Neither counts against the API's 60
-  requests an hour per address (pitfall 9). Use the API only for what needs
-  it (a repository's id, a list of releases), with an optional token.
+  requests an hour per address (pitfall 9). A private repository answers
+  404 there: with a token saved, use the API for everything (next section).
 - **Check the tag against a strict pattern** (`^v\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$`)
   before it goes into a path or a URL, and the repository against
   `^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`.
@@ -88,18 +90,89 @@ update from itself.
   updating, that is another request file the same root service handles
   (`reboot-now`), never something the app does.
 
+## A private repository: a read-only token per container
+
+Once the repository is private, github.com's pages and download links
+answer 404 to the container, and only GitHub's API, with a token, serves the
+releases. Every container keeps its own token. DMS, Ledger, the wiki,
+Devotion and the print server all do this; `assets/update.sh` has it.
+
+- **The token**: fine-grained, *Only select repositories* → the app's own
+  repository, *Repository permissions* → **Contents: Read-only**, nothing
+  else (github.com → Settings → Developer settings → Fine-grained tokens).
+  One per repository, so a container's token reads nothing else.
+- **Saved on the Updates page, kept by root.** The page has a *GitHub token*
+  field (password type) with *Save token* and *Remove*. The app checks it
+  looks like a token (`^[A-Za-z0-9_]{20,255}$`, which fits `github_pat_…` and
+  `ghp_…`), writes it, or the word `clear`, to `update-config/github-token`
+  (mode 0600, created fresh, never through a link), and never keeps it. The
+  `.path` unit watches that file too. The updater, before anything else,
+  takes it: reads it only if it is a regular file and not a link (an
+  attacker in the app could point it at a root-only file), deletes it,
+  checks it again, and writes `/etc/<app>/github-token` (umask 077, temp
+  file, `mv`), or removes that file for `clear`. Saving counts as *Check
+  now*, so the token is tried at once, and every message of that run
+  starts with "GitHub token saved." (or removed, or "was not saved: it
+  doesn't look like one"). An app whose page runs as root (the print server)
+  still hands it over the same way.
+- **The page never sees it again.** status.json gains `"token": "saved"` or
+  `"none"`, which the page shows ("A token is saved." and *Remove*), and
+  "Handing the token to the updater…" while the request file is still there.
+- **Only to the API, never on a command line.** With a token, the updater
+  asks `GET https://api.github.com/repos/<repo>/releases/latest` (or
+  `/releases/tags/<tag>` for a version named by hand), takes the tag and
+  each asset's `id` from the JSON, and downloads
+  `/repos/<repo>/releases/assets/<id>` with `Accept: application/octet-stream`.
+  GitHub answers that with a redirect to a signed address on another host,
+  which must get no token. curl drops a custom `Authorization` header on a
+  redirect to another host; give it as `-H @<file>` from a 0600 file in the
+  root-only cache (removed by a `trap … EXIT`), never as an argument, which
+  `ps` shows. Python's urllib keeps headers across redirects: use
+  `req.add_unredirected_header("Authorization", …)`. Node's fetch: fetch the
+  API with `redirect: "manual"` and follow `Location` without the header.
+  The JSON needs a parser: `python3 -I -c` where the container has Python,
+  else the app's own runtime (Devotion uses its release's `node`).
+- **Say what to do.** Without a token, github.com's 404 becomes "…does not
+  exist or is private (a private repository needs a read-only GitHub token,
+  saved on the Updates page)". With one: 401 → "GitHub refused the saved
+  token (expired or deleted?): save a new one on the Updates page"; 404 →
+  "no published release, or the token can't read it (it needs Contents:
+  read)". Never put the token in a message or in status.json.
+- **Without a token nothing changes**: public repositories keep the redirect
+  path and its missing rate limit.
+- **Keep it out of backups.** A backup that copies `/etc/<app>` leaves
+  `github-token` out (and a restore never writes it).
+- **New containers**: the host puts the token in before the first start
+  (`references/proxmox.md`, `assets/pve-template.sh token <ctid>`), so first
+  boot's `run-now` installs the newest release from the private repository.
+  Without it, first boot's check fails and the Updates page says to save a
+  token; nothing else breaks.
+- **Test it**: give the updater's test a stand-in API (`MYAPP_UPDATE_API`)
+  that answers only one good token (401 for another, 404 without, as for a
+  private repository), lists assets with ids, and redirects asset downloads
+  to `http://localhost:<port>/…` while the API is `127.0.0.1` (another host,
+  so you can check no token arrives there). Check: no token and private →
+  says to save one; a saved token → kept 0600 and installs through the API;
+  junk or a symlinked request → not kept; a refused token → says so;
+  `clear` → removed; the token appears in no output or status. A proxy in
+  front of the real api.github.com may swap credentials, so test refusals
+  against the stand-in, not GitHub.
+
 ## Wiring it into the template
 
 1. The application's installer installs `update.sh` as
    `/usr/local/sbin/myapp-update` (0755), the three units, the directories
    above and `/etc/myapp/update-repo`, and enables `myapp-update.timer` and
-   `myapp-update.path`.
+   `myapp-update.path`. It never creates or overwrites
+   `/etc/myapp/github-token`.
 2. The build script adds them to `UNITS` (so they are checked as enabled)
    and `REQUIRE=(... usr/local/sbin/myapp-update)`.
 3. The installed program records its version in `$LIB/VERSION`, which the
    updater compares (and the app can show).
-4. The app: a page that writes `run-now` and `auto`, and reads
-   `status.json`. The app's process needs no new privileges.
+4. The app: a page that writes `run-now`, `auto` and `github-token`, and
+   reads `status.json`. The app's process needs no new privileges.
+5. Ship `assets/pve-template.sh` as `deploy/pve-template.sh` with `REPO` and
+   `APP` filled in, for the Proxmox host.
 
 ## Testing it without a Proxmox host
 
