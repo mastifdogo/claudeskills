@@ -22,7 +22,7 @@ fingerprint with the one on the console.
 | `caddy` in the package list | | Debian's package: its unit gives the `caddy` user `CAP_NET_BIND_SERVICE` for 80 and 443 |
 
 Set `TLS_APP`, `TLS_APP_ADDR_KEY` (the env variable holding the app's
-listen address, e.g. `HTTP_ADDR` or `PORT`) and `TLS_APP_PORT` at the top of
+listen address, e.g. `HTTP_ADDR=127.0.0.1:8080`, or `PORT` with `TLS_APP_HOST_KEY=HOST` for an app that keeps host and port apart) and `TLS_APP_PORT` at the top of
 `tls.sh` when copying it; everything else follows from the app's name. A
 Python app may port it (DMS has `dms/tls.py`), keeping the same behaviour.
 

@@ -17,8 +17,8 @@
 #   myapp-tls url               https://<first name>/
 #
 # Everything it needs is in the env file: TLS_NAMES (comma-separated), the
-# app's listen address (APP_ADDR_KEY, moved to 127.0.0.1 here) and, if set,
-# TLS_MAX_BODY_MB. The Caddyfile is /etc/caddy/myapp/Caddyfile; never edit it,
+# app's listen address (APP_ADDR_KEY, "host:port"; moved to 127.0.0.1 here)
+# and, if set, TLS_MAX_BODY_MB. The Caddyfile is /etc/caddy/myapp/Caddyfile; never edit it,
 # it is rewritten on every change. Runs as root.
 set -eu
 
@@ -27,6 +27,9 @@ ENV_FILE=${TLS_ENV_FILE:-/etc/$APP/$APP.env}
 # The env variable that holds the app's listen address, and its port.
 APP_ADDR_KEY=${TLS_APP_ADDR_KEY:-HTTP_ADDR}
 APP_PORT=${TLS_APP_PORT:-8080}
+# For an app that keeps its host and port apart (HOST=..., PORT=8787): the
+# variable holding the host, set to 127.0.0.1; APP_ADDR_KEY is then PORT.
+APP_HOST_KEY=${TLS_APP_HOST_KEY:-}
 CADDY_DIR=${TLS_CADDY_DIR:-/etc/caddy/$APP}
 CADDYFILE=$CADDY_DIR/Caddyfile
 ROOT_COPY=$CADDY_DIR/root.crt
@@ -110,6 +113,13 @@ detect_names() {
 	ordered $found $(current_ips)
 }
 
+# The app's port: from its listen address in the env file ("127.0.0.1:8080",
+# ":8080" or just "8080"), else the default.
+app_port() {
+	port=$(env_get "$APP_ADDR_KEY" | sed 's/.*://')
+	case $port in '' | *[!0-9]*) echo "$APP_PORT" ;; *) echo "$port" ;; esac
+}
+
 caddyfile() {
 	max_mb=$(env_get TLS_MAX_BODY_MB)
 	first_host=""
@@ -164,7 +174,7 @@ $(echo "$@" | sed 's/ /, /g') {
 $(if [ -n "$max_mb" ]; then printf '\t\trequest_body {\n\t\t\tmax_size %sMB\n\t\t}' "$max_mb"; else echo @@; fi)
 		# Caddy replaces any X-Forwarded-For a client sends with the client's
 		# own address; the app trusts that header only from 127.0.0.1.
-		reverse_proxy 127.0.0.1:$APP_PORT {
+		reverse_proxy 127.0.0.1:$(app_port) {
 			transport http {
 				read_timeout 600s
 				write_timeout 600s
@@ -236,8 +246,12 @@ setup)
 	[ -n "$current" ] || current=$(detect_names)
 	write yes $current
 	# The app answers only Caddy from now on.
-	addr=$(env_get "$APP_ADDR_KEY")
-	case $addr in 127.0.0.1:*) ;; *) env_set "$APP_ADDR_KEY" "127.0.0.1:$APP_PORT" ;; esac
+	if [ -n "$APP_HOST_KEY" ]; then
+		[ "$(env_get "$APP_HOST_KEY")" = 127.0.0.1 ] || env_set "$APP_HOST_KEY" 127.0.0.1
+	else
+		addr=$(env_get "$APP_ADDR_KEY")
+		case $addr in 127.0.0.1:*) ;; *) env_set "$APP_ADDR_KEY" "127.0.0.1:$(app_port)" ;; esac
+	fi
 	echo "names: $(names)"
 	echo "root SHA-256 $(fingerprint)"
 	;;
