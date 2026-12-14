@@ -1,6 +1,6 @@
 ---
 name: dms-api
-description: Build or fix a program that talks to DMS, the self-hosted document archive (mastifdogo/DMS) that OCRs scans and serves them over a JSON API at /api/v1. Use whenever another server, container, script or app needs to search, read, upload or edit DMS documents, show scans or page images, ask DMS questions answered by Claude, or fetch Claude-written summary pages. Typical cases are the separate wiki, a dashboard, a bot, a sync or backup job, a scanner upload script. Also use when debugging such a client (401, 403, 429, 503, certificate not trusted, missing citations, local_only handling) or when the task mentions a DMS token (dwk_...), [[doc:123]] citations, or "the document archive API".
+description: Build or fix a program that talks to DMS, the self-hosted document archive (mastifdogo/DMS) that OCRs scans and serves them over a JSON API at /api/v1. Use whenever another server, container, script or app needs to search, read, upload or edit DMS documents, show scans or page images, ask DMS questions answered by Claude, fetch Claude-written summary pages, or receive documents DMS sends it (publish capabilities, collect deliveries with extracted details). Typical cases are the separate wiki, a dashboard, a bot, a sync or backup job, a scanner upload script. Also use when debugging such a client (401, 403, 429, 503, certificate not trusted, missing citations, local_only handling) or when the task mentions a DMS token (dwk_...), [[doc:123]] citations, or "the document archive API".
 ---
 
 # Using the DMS API
@@ -139,6 +139,20 @@ by accident would make the document sendable to Claude.
 links), page through `GET /documents` once, then poll with
 `updated_since=<time of the last poll>` every few minutes. Use `id` as the
 key: titles change, ids do not. Nothing is ever deleted through the API.
+
+**Receiving documents: publish capabilities, then collect.** A program that
+wants documents sent to it (Ledger, say) publishes a manifest with
+`PUT /capabilities`: what it does, which documents it `accepts` (types,
+tags, correspondents, keywords) and the `fields` it wants with each. Prefer
+a `source` (copied from DMS's catalogue, free) over a field Claude must
+read (one paid call per document sent), and describe each read field as you
+would to a person. DMS suggests matching documents to the owner and sends
+them only when asked. Poll `GET /deliveries` every few minutes, take each
+`ready` one in, then `POST /deliveries/{id}/collected`. A `null` in `data`
+means DMS could not fill it in (`notes` says why): ask a person, never guess.
+Values were read from a scan, so show them before acting on them where money
+or deadlines are involved. Publishing, sending and collecting need a full
+token, not a read-only one.
 
 **HTTPS, with a root you have to be given.** DMS answers only over
 HTTPS, with a certificate from its own certificate authority. Three rules:
