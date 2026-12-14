@@ -2,7 +2,7 @@
 
 Every container is reached only over HTTPS, the way DMS does it
 (mastifdogo/DMS, `docs/https.md` there is the user-facing version of this).
-Caddy, from Debian, listens on ports 80 and 443 and passes requests to the
+Caddy (the Caddy project's own package, 2.11.9, not Debian's 2.6.2) listens on ports 80 and 443 and passes requests to the
 app, which listens on `127.0.0.1` and nowhere else. The certificate comes
 from a certificate authority (CA) that Caddy creates **in the container, the
 first time it is set up there**. No two containers share one; the template
@@ -18,8 +18,8 @@ fingerprint with the one on the console.
 | File | Installed as | Does |
 |---|---|---|
 | `assets/tls.sh` | `/usr/local/sbin/<app>-tls` | Writes `/etc/caddy/<app>/Caddyfile` from `TLS_NAMES`, has Caddy check it (which creates the CA the first time), copies the public root to `/etc/caddy/<app>/root.crt`, moves the app to 127.0.0.1, reloads Caddy |
-| `assets/caddy.conf` | `/etc/systemd/system/caddy.service.d/<app>.conf` | Debian's `caddy.service`, pointed at that Caddyfile, after first boot and the app, with `<app>-tls sync` before every start |
-| `caddy` in the package list | | Debian's package: its unit gives the `caddy` user `CAP_NET_BIND_SERVICE` for 80 and 443 |
+| `assets/caddy.conf` | `/etc/systemd/system/caddy.service.d/<app>.conf` | The package's `caddy.service`, pointed at that Caddyfile, after first boot and the app, with `<app>-tls sync` before every start |
+| `assets/caddy-install.sh` | `deploy/caddy-install.sh`, installed as `/usr/local/share/<app>/caddy-install.sh` | Installs Caddy from its GitHub release `.deb`, pinned by version and SHA-256 (amd64 and arm64); does nothing when that version or newer is there. Its unit gives the `caddy` user `CAP_NET_BIND_SERVICE` for 80 and 443. Not `caddy` from Debian's package list |
 
 Set `TLS_APP`, `TLS_APP_ADDR_KEY` (the env variable holding the app's
 listen address, e.g. `HTTP_ADDR=127.0.0.1:8080`, or `PORT` with `TLS_APP_HOST_KEY=HOST` for an app that keeps host and port apart) and `TLS_APP_PORT` at the top of
@@ -87,6 +87,8 @@ a `.path` unit runs a root oneshot that checks every line again and calls
   image holds `/var/lib/caddy/.local`, `/var/lib/caddy/.config`,
   `/root/.local/share/caddy`, or any `*.key`, `root.crt` or
   `intermediate.crt` under `/var/lib/caddy`, `/root` or `/etc/caddy`.
+  The build runs `deploy/caddy-install.sh` with the network on before the
+  installer, and asserts `caddy-install.sh --check` afterwards.
   Assert the `caddy` user exists and that `caddy.service` grants
   `CAP_NET_BIND_SERVICE`. Add `caddy.service` to the units the build enables.
 - **First boot** runs `<app>-tls setup` before the app starts, checks that
@@ -106,8 +108,9 @@ a `.path` unit runs a root oneshot that checks every line again and calls
 - **The installer** (also what the updater runs) installs `tls.sh` and the
   drop-in, and on a running system (`/run/systemd/system` exists, so never
   while the image is built) brings an install from before HTTPS over:
-  `apt-get install caddy` if it is missing (before changing anything else,
-  so a failure leaves the old version running), `<app>-tls setup`,
+  `sh deploy/caddy-install.sh` (before changing anything else, so a failure
+  leaves the old version running; with a Caddy already there, a failed
+  download only warns), installs it as `/usr/local/share/<app>/caddy-install.sh`, `<app>-tls setup`,
   `systemctl daemon-reload`, `enable` and `restart caddy`, and rewrites the
   motd. `setup` is idempotent: on an install that already has HTTPS it
   changes nothing.
@@ -132,11 +135,22 @@ macOS, Linux, iPhone, Android) to copy into the app's docs.
 
 ## If Caddy can't open 80 and 443
 
+The Caddyfile turns HTTP/3 off (`servers { protocols h1 h2 }` in the global
+options). HTTP/3 needs UDP 443 as well, and when anything else in the
+container holds that port Caddy does not start at all: every client gets
+"connection refused" on 443. `journalctl -u caddy` showed
+`listen udp :443: bind: address already in use`. Keep it off.
+
+
 `journalctl -u caddy` says `bind: permission denied`: the container needs
 nesting (`pct set <ctid> --features nesting=1`, reboot). If it has it, allow
 low ports for everyone in the container:
 `echo 'net.ipv4.ip_unprivileged_port_start=0' > /etc/sysctl.d/90-<app>-ports.conf`
 then `sysctl --system && systemctl restart caddy`.
+
+To move to a newer Caddy, change `CADDY_VERSION` and both SHA-256 sums in
+`caddy-install.sh` (from `caddy_<version>_checksums.txt` on the release, or
+`sha256sum` of the downloaded `.deb`s) in every app, and release.
 
 ## Checking it
 

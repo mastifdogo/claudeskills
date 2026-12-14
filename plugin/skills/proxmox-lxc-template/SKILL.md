@@ -21,7 +21,7 @@ changing a build script**, and again when a container misbehaves.
 | `deploy/lxc-template/build-lxc-template.sh` | Builds the template with `mmdebstrap` (start from `scripts/build-lxc-template.sh`) |
 | `deploy/lxc-template/<app>-firstboot.sh` + `.service` | Runs once in each new container: database, secrets, first login (`assets/firstboot.*`) |
 | `deploy/<app>.service` | The application's systemd unit (`assets/app.service`), listening on 127.0.0.1 only |
-| `deploy/<app>-tls` + `caddy-<app>.conf` | HTTPS: Caddy in front with a certificate authority made in each container (`assets/tls.sh`, `assets/caddy.conf`; `references/https.md`) |
+| `deploy/<app>-tls` + `caddy-<app>.conf` + `caddy-install.sh` | HTTPS: Caddy 2.11.9 in front with a certificate authority made in each container (`assets/tls.sh`, `assets/caddy.conf`, `assets/caddy-install.sh`; `references/https.md`) |
 | `.github/workflows/release.yml` | Tests, publishes a GitHub Release, rebuilds the template into the fixed `lxc-template` release when the middle number goes up (`assets/release.yml`) |
 | `.github/workflows/ci.yml` | Builds and checks the template on every push, publishing nothing (`assets/ci.yml`) |
 | `deploy/<app>-update` + `.service`, `.timer`, `.path` | If it updates itself: the root updater that installs new GitHub releases (`assets/update.*`) |
@@ -289,15 +289,19 @@ build so new containers are right.
 ## 9. HTTPS
 
 Every container is reached only over HTTPS, as DMS is. Read
-`references/https.md`. In short: Caddy from Debian listens on 80 and 443 and
+`references/https.md`. In short: Caddy 2.11.9 (the Caddy project's `.deb`, pinned by
+checksum in `assets/caddy-install.sh`; not Debian's 2.6.2) listens on 80 and 443 and
 passes requests to the app on `127.0.0.1`; `tls internal` certificates come
 from a certificate authority Caddy creates in each container at first boot
 (never in the image, never in a backup); port 80 serves only the public root
 at `/ca.crt` and redirects everything else; HSTS for 30 days.
 
-- Copy `assets/tls.sh` as `/usr/local/sbin/<app>-tls` and `assets/caddy.conf`
-  as `caddy.service.d/<app>.conf`; add `caddy` to the packages and
-  `caddy.service` to the enabled units.
+- Copy `assets/tls.sh` as `/usr/local/sbin/<app>-tls`, `assets/caddy.conf`
+  as `caddy.service.d/<app>.conf` and `assets/caddy-install.sh` as
+  `deploy/caddy-install.sh` (the installer and the build run it; never `caddy`
+  from apt); add `caddy.service` to the enabled units.
+- HTTP/1.1 and HTTP/2 only (`protocols h1 h2`, in `tls.sh`): with HTTP/3 on,
+  anything holding UDP 443 stops Caddy from starting at all.
 - First boot runs `<app>-tls setup` and puts the https address, `/ca.crt`
   and the root's fingerprint in `/etc/motd` and `/etc/issue`.
 - The installer brings an install from before HTTPS over on a running

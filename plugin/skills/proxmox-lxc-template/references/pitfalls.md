@@ -296,3 +296,18 @@ For a program: give it the file (`NODE_EXTRA_CA_CERTS`, `--cacert`,
 `<app>-tls add-name NAME`. Android apps ignore user-installed roots unless
 their network security config allows them. `bind: permission denied` from
 Caddy is nesting: see the end of `references/https.md`.
+
+## 21. "Connection refused" on 443, and Caddy restarting over and over
+
+**Symptom.** Port 80 may answer or not, 443 refuses, and `journalctl -u caddy`
+repeats `listen udp :443: bind: address already in use` with a climbing
+restart counter.
+
+**Cause.** HTTP/3 needs UDP 443 as well as TCP 443. When anything else in the
+container holds UDP 443, Caddy gives up on every port, not just HTTP/3.
+
+**Fix.** The Caddyfile's global options carry `servers { protocols h1 h2 }`
+(`assets/tls.sh` writes it), so Caddy never asks for UDP. On an app from
+before that: update it (`<app>-tls sync` runs before every Caddy start and
+rewrites the Caddyfile), then `systemctl restart caddy`. `ss -ulpn 'sport = :443'`
+shows what holds the port.
