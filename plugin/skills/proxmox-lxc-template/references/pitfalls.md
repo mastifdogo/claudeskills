@@ -311,3 +311,13 @@ container holds UDP 443, Caddy gives up on every port, not just HTTP/3.
 before that: update it (`<app>-tls sync` runs before every Caddy start and
 rewrites the Caddyfile), then `systemctl restart caddy`. `ss -ulpn 'sport = :443'`
 shows what holds the port.
+
+**TCP 443 or 80 held too (`listen tcp :443: bind: address already in use`).**
+Something else answers on that port, very often `tailscaled`: a
+`tailscale serve` or `funnel` set up before the app had HTTPS listens on the
+container's Tailscale address. Caddy covers that address itself (it is one of
+the certificate's names once `<app>-tls sync` sees it), so the serve is no
+longer needed: `tailscale serve status`, then `tailscale serve reset` and
+`systemctl restart caddy`. `assets/tls.sh` warns about any such holder,
+naming it, in `journalctl -u caddy` (sync runs before every start) and in the
+installer's output (setup). `ss -ltnp 'sport = :443'` shows it by hand.
