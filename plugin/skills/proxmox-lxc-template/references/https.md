@@ -141,6 +141,11 @@ container holds that port Caddy does not start at all: every client gets
 "connection refused" on 443. `journalctl -u caddy` showed
 `listen udp :443: bind: address already in use`. Keep it off.
 
+`listen tcp :443: bind: address already in use` is another program on the
+TCP port, most often `tailscale serve` on the Tailscale address (pitfall 21).
+`tls.sh` names the holder in Caddy's journal and the installer's output; the
+fix is to stop that program, never to bind Caddy to fewer addresses.
+
 
 `journalctl -u caddy` says `bind: permission denied`: the container needs
 nesting (`pct set <ctid> --features nesting=1`, reboot). If it has it, allow
