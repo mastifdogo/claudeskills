@@ -18,6 +18,7 @@
     <!-- Android 11+ only lets the app see the Claude app if it asks for it by name. -->
     <queries>
         <package android:name="com.anthropic.claude" />
+        <package android:name="moe.shizuku.privileged.api" />
         <intent><action android:name="android.intent.action.VOICE_COMMAND" /></intent>
         <intent><action android:name="android.intent.action.ASSIST" /></intent>
         <intent><action android:name="android.intent.action.VOICE_ASSIST" /></intent>
@@ -42,5 +43,14 @@
             android:foregroundServiceType="microphone" />
 
         <receiver android:name=".UpdateReceiver" android:exported="false" />
+
+        <!-- How Shizuku hands Hey Claude its connection once allowed. -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:multiprocess="false"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
     </application>
 </manifest>

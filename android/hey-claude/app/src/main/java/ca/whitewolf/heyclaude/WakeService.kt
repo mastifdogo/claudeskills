@@ -267,8 +267,22 @@ fun claudeTarget(c: Context, i: Intent): ComponentName? {
     return if (r.packageName == WakeService.CLAUDE) ComponentName(r.packageName, r.name) else null
 }
 
-/** Opens Claude: a picked screen, then its voice assistant if it answers to one, otherwise the app itself. */
+/**
+ * Opens Claude. With Shizuku set up, asks Android for the assistant the way the power button does,
+ * which starts Claude's voice chat; otherwise (or if that fails) opens a picked screen, then Claude's
+ * assistant screen if it has one, otherwise the app itself.
+ */
 fun openClaude(c: Context): Boolean {
+    if (PowerButtonRoute.ready(c)) {
+        val app = c.applicationContext
+        PowerButtonRoute.trigger { openClaudeScreens(app) }
+        return true
+    }
+    return openClaudeScreens(c)
+}
+
+/** Opens one of Claude's screens directly: a picked screen, its assistant screen, or the app itself. */
+fun openClaudeScreens(c: Context): Boolean {
     for ((label, i) in claudeIntents(c)) {
         if (claudeTarget(c, i) == null) continue
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)

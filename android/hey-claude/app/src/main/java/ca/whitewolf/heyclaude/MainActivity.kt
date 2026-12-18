@@ -30,6 +30,9 @@ class MainActivity : Activity() {
     private lateinit var overlayBtn: Button
     private lateinit var batteryBtn: Button
     private lateinit var updateView: TextView
+    private lateinit var shizukuView: TextView
+    private lateinit var shizukuBtn: Button
+    private val shizukuResult = rikka.shizuku.Shizuku.OnRequestPermissionResultListener { _, _ -> ui.post { refresh() } }
     private lateinit var updateBtn: Button
     private var newer: Updater.Release? = null
 
@@ -70,6 +73,20 @@ class MainActivity : Activity() {
             text = "Open Claude's voice assistant if it has one"
             isChecked = p.getBoolean("assistant", true)
             setOnCheckedChangeListener { _, v -> p.edit().putBoolean("assistant", v).apply() }
+        })
+
+        col.addView(text("Start voice like the power button", 18f))
+        col.addView(text("Android only starts Claude's voice chat when it's asked through its assistant system, the way a long press on the power button does. " +
+            "Ordinary apps aren't allowed to ask, so this uses Shizuku, a free app that lends Hey Claude the same permission a computer has over USB debugging. " +
+            "Install Shizuku from the Play Store, start it with Wireless debugging (it walks you through it; after a restart you start it again), then tap the button below.", 13f))
+        shizukuView = text("", 15f)
+        col.addView(shizukuView)
+        shizukuBtn = button("Let Hey Claude use Shizuku") { askShizuku() }
+        col.addView(shizukuBtn)
+        col.addView(Switch(this).apply {
+            text = "Use the power-button way when Shizuku is ready"
+            isChecked = PowerButtonRoute.enabled(this@MainActivity)
+            setOnCheckedChangeListener { _, v -> p.edit().putBoolean("powerButton", v).apply() }
         })
 
         col.addView(text("Run", 18f))
@@ -185,11 +202,34 @@ class MainActivity : Activity() {
     }
     override fun onPause() { super.onPause(); ui.removeCallbacksAndMessages(null) }
 
+    override fun onStart() { super.onStart(); try { rikka.shizuku.Shizuku.addRequestPermissionResultListener(shizukuResult) } catch (_: Throwable) {} }
+    override fun onStop() { super.onStop(); try { rikka.shizuku.Shizuku.removeRequestPermissionResultListener(shizukuResult) } catch (_: Throwable) {} }
+
+    private fun askShizuku() {
+        when {
+            PowerButtonRoute.allowed() -> Toast.makeText(this, "Already allowed", Toast.LENGTH_SHORT).show()
+            PowerButtonRoute.running() -> try { rikka.shizuku.Shizuku.requestPermission(PowerButtonRoute.REQUEST_CODE) }
+                catch (e: Throwable) { Toast.makeText(this, "Shizuku said no: ${e.message}", Toast.LENGTH_LONG).show() }
+            else -> {
+                val open = packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")
+                if (open != null) startActivity(open)
+                else startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=moe.shizuku.privileged.api")))
+            }
+        }
+    }
+
     private fun refresh() {
         statusView.text = WakeService.status
         mark(micBtn, granted(Manifest.permission.RECORD_AUDIO))
         mark(overlayBtn, Settings.canDrawOverlays(this))
         mark(batteryBtn, (getSystemService(POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(packageName))
+        shizukuView.text = PowerButtonRoute.describe(this)
+        shizukuBtn.text = when {
+            PowerButtonRoute.allowed() -> "✓ Hey Claude can use Shizuku"
+            PowerButtonRoute.running() -> "Let Hey Claude use Shizuku"
+            else -> "Get or open Shizuku"
+        }
+        shizukuBtn.isEnabled = !PowerButtonRoute.allowed()
         ui.postDelayed({ refresh() }, 1000)
     }
 
