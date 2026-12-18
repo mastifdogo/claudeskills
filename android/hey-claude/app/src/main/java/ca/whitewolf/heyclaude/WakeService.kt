@@ -6,8 +6,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
@@ -231,20 +233,47 @@ class WakeService : Service() {
     }
 }
 
-/** Opens Claude: its voice assistant if it answers to one, otherwise the app itself. */
-fun openClaude(c: Context): Boolean {
-    val pm = c.packageManager
-    val assistantFirst = WakeService.prefs(c).getBoolean("assistant", true)
-    val tries = mutableListOf<Intent?>()
-    if (assistantFirst) {
-        tries += Intent(Intent.ACTION_VOICE_COMMAND).setPackage(WakeService.CLAUDE)
-        tries += Intent(Intent.ACTION_ASSIST).setPackage(WakeService.CLAUDE)
+/** Actions an assistant app may answer to, most likely to start a voice chat first. */
+val ASSIST_ACTIONS = listOf(
+    "android.intent.action.VOICE_ASSIST",
+    Intent.ACTION_VOICE_COMMAND,
+    "android.speech.action.VOICE_SEARCH_HANDS_FREE",
+    Intent.ACTION_ASSIST,
+)
+
+/** The intents openClaude tries, in order, each with a short label for the "what Claude can open" page. */
+fun claudeIntents(c: Context): List<Pair<String, Intent>> {
+    val p = WakeService.prefs(c)
+    val out = mutableListOf<Pair<String, Intent>>()
+    // 1. A screen picked by hand on the "what Claude can open" page.
+    p.getString("component", null)?.let { ComponentName.unflattenFromString(it) }?.let {
+        out += "picked screen ${it.shortClassName}" to Intent(Intent.ACTION_MAIN).setComponent(it)
     }
-    tries += pm.getLaunchIntentForPackage(WakeService.CLAUDE)
-    for (i in tries) {
-        if (i == null || i.resolveActivity(pm) == null) continue
+    if (p.getBoolean("assistant", true)) {
+        // 2. Claude's own assistant screens, if it has any.
+        for (a in ASSIST_ACTIONS) out += "$a (Claude)" to Intent(a).setPackage(WakeService.CLAUDE)
+        // 3. The same requests sent to whatever app is the default assistant; used only if that is Claude.
+        for (a in ASSIST_ACTIONS) out += "$a (default assistant)" to Intent(a)
+    }
+    // 4. Plain launch: the home screen.
+    c.packageManager.getLaunchIntentForPackage(WakeService.CLAUDE)?.let { out += "plain launch" to it }
+    return out
+}
+
+/** Where an intent would go: the Claude activity it reaches, or null if it doesn't reach Claude. */
+fun claudeTarget(c: Context, i: Intent): ComponentName? {
+    if (i.component != null) return i.component
+    val r = c.packageManager.resolveActivity(i, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo ?: return null
+    return if (r.packageName == WakeService.CLAUDE) ComponentName(r.packageName, r.name) else null
+}
+
+/** Opens Claude: a picked screen, then its voice assistant if it answers to one, otherwise the app itself. */
+fun openClaude(c: Context): Boolean {
+    for ((label, i) in claudeIntents(c)) {
+        if (claudeTarget(c, i) == null) continue
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-        try { c.startActivity(i); return true } catch (e: Exception) { Log.e(WakeService.TAG, "open $i", e) }
+        try { c.startActivity(i); Log.d(WakeService.TAG, "opened with $label"); return true }
+        catch (e: Exception) { Log.e(WakeService.TAG, "open $label", e) }
     }
     return false
 }

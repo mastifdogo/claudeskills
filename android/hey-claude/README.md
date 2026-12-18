@@ -7,6 +7,14 @@ so you can start a voice chat without touching the phone, earbuds in.
   a small English model; no audio leaves the phone.
 - When it hears the phrase it lets go of the microphone, wakes the screen and
   opens Claude (its voice assistant if Claude answers to one, otherwise the app).
+- To open Claude it tries, in order: a screen picked by hand, Claude's own
+  assistant screens (voice assist, voice command, hands-free search, assist),
+  the same requests sent to the default assistant when that is Claude, and last
+  a plain launch, which only shows Claude's home screen.
+- **Check what Claude can open** in the app shows which of those reach Claude
+  and lists every screen the Claude app lets other apps open. Tap one to try it,
+  long-press it to have the wake word open that one; **Copy this list** copies
+  the report to paste into a chat.
 - It starts listening again once no app has used the microphone for about
   10 seconds, which is when Claude's voice chat has ended. "Listen now" in its
   notification starts it again straight away.

@@ -2,6 +2,9 @@ package ca.whitewolf.heyclaude
 
 import android.Manifest
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -73,7 +76,71 @@ class MainActivity : Activity() {
             if (!openClaude(this)) Toast.makeText(this, "Couldn't find the Claude app", Toast.LENGTH_LONG).show()
         })
 
+        col.addView(text("What Claude can open", 18f))
+        col.addView(text("Lists how each way of opening Claude would land, and every screen the Claude app lets other apps open. " +
+            "Tap a screen to try it now; long-press it to use it when the wake word is heard.", 13f))
+        val report = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(button("Check what Claude can open") { showReport(report) })
+        col.addView(report)
+
         setContentView(ScrollView(this).apply { addView(col) })
+    }
+
+    /** Fills [box] with where each of openClaude's tries lands and Claude's exported screens. */
+    private fun showReport(box: LinearLayout) {
+        box.removeAllViews()
+        val pad = (8 * resources.displayMetrics.density).toInt()
+        val lines = StringBuilder()
+        fun line(s: String, size: Float = 13f): TextView {
+            lines.append(s).append('\n')
+            return TextView(this).apply { text = s; textSize = size; setPadding(0, pad / 2, 0, pad / 2) }.also { box.addView(it) }
+        }
+
+        val defaultAssistant = try { Settings.Secure.getString(contentResolver, "assistant") } catch (e: Exception) { null }
+        line("Default assistant: ${defaultAssistant ?: "can't tell"}")
+        line("Picked screen: ${WakeService.prefs(this).getString("component", null) ?: "none"}")
+
+        line("Ways of opening, in the order they're tried:", 15f)
+        var first = true
+        for ((label, i) in claudeIntents(this)) {
+            val to = claudeTarget(this, i)
+            val other = if (to == null && i.component == null && i.`package` == null)
+                packageManager.resolveActivity(i, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.let { " (goes to ${it.packageName})" } ?: "" else ""
+            val mark = if (to != null && first) { first = false; "▶ used: " } else if (to != null) "  works: " else "  ✗ "
+            line("$mark$label → ${to?.shortClassName ?: "nothing$other"}")
+        }
+
+        line("Screens the Claude app lets other apps open:", 15f)
+        val acts = try {
+            packageManager.getPackageInfo(WakeService.CLAUDE, PackageManager.GET_ACTIVITIES).activities.orEmpty().filter { it.exported }
+        } catch (e: Exception) { line("Claude app not found."); emptyList() }
+        if (acts.isEmpty()) line("none")
+        for (a in acts) {
+            val cn = ComponentName(a.packageName, a.name)
+            line("• ${a.name}").apply {
+                setOnClickListener {
+                    try { startActivity(Intent(Intent.ACTION_MAIN).setComponent(cn).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    catch (e: Exception) { Toast.makeText(this@MainActivity, "Won't open: ${e.message}", Toast.LENGTH_LONG).show() }
+                }
+                setOnLongClickListener {
+                    WakeService.prefs(this@MainActivity).edit().putString("component", cn.flattenToString()).apply()
+                    Toast.makeText(this@MainActivity, "The wake word will open ${a.name}", Toast.LENGTH_LONG).show()
+                    showReport(box); true
+                }
+            }
+        }
+
+        box.addView(Button(this).apply {
+            text = "Forget the picked screen"
+            setOnClickListener { WakeService.prefs(this@MainActivity).edit().remove("component").apply(); showReport(box) }
+        })
+        box.addView(Button(this).apply {
+            text = "Copy this list"
+            setOnClickListener {
+                getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Hey Claude report", lines.toString()))
+                Toast.makeText(this@MainActivity, "Copied", Toast.LENGTH_SHORT).show()
+            }
+        })
     }
 
     override fun onResume() { super.onResume(); refresh() }
