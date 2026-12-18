@@ -1,0 +1,116 @@
+package ca.whitewolf.heyclaude
+
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.provider.Settings
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Switch
+import android.widget.TextView
+import android.widget.Toast
+
+/** One screen: the permissions it needs, two settings, start and stop. */
+class MainActivity : Activity() {
+
+    private val ui = Handler(Looper.getMainLooper())
+    private lateinit var statusView: TextView
+    private lateinit var micBtn: Button
+    private lateinit var overlayBtn: Button
+    private lateinit var batteryBtn: Button
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val p = WakeService.prefs(this)
+        val pad = (16 * resources.displayMetrics.density).toInt()
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad, pad, pad) }
+
+        fun text(s: String, size: Float = 16f) = TextView(this).apply { text = s; textSize = size; setPadding(0, pad / 2, 0, pad / 2) }
+        fun button(s: String, on: () -> Unit) = Button(this).apply { text = s; setOnClickListener { on() } }
+
+        col.addView(text("Hey Claude", 26f))
+        statusView = text("", 15f)
+        col.addView(statusView)
+
+        col.addView(text("Set up once", 18f))
+        micBtn = button("Allow the microphone") { askRuntimePermissions() }
+        overlayBtn = button("Allow opening over other apps") {
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+        }
+        batteryBtn = button("Let it run in the background") {
+            startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+        }
+        col.addView(micBtn); col.addView(overlayBtn); col.addView(batteryBtn)
+        col.addView(text("Opening over other apps is what lets it bring Claude up while you're in another app or the phone is in your pocket. " +
+            "For a locked phone, set your earbuds as a trusted device under Smart Lock, so the phone stays unlocked while they're connected.", 13f))
+
+        col.addView(text("Settings", 18f))
+        col.addView(Switch(this).apply {
+            text = "Listen through the earbuds' microphone"
+            isChecked = p.getBoolean("earbuds", false)
+            setOnCheckedChangeListener { _, v -> p.edit().putBoolean("earbuds", v).apply(); if (v) askRuntimePermissions(); restartIfRunning() }
+        })
+        col.addView(text("Uses the earbuds as a headset the whole time it listens, so music sounds like a phone call and the battery goes faster. " +
+            "Off, it listens on the phone's own microphone.", 13f))
+        col.addView(Switch(this).apply {
+            text = "Open Claude's voice assistant if it has one"
+            isChecked = p.getBoolean("assistant", true)
+            setOnCheckedChangeListener { _, v -> p.edit().putBoolean("assistant", v).apply() }
+        })
+
+        col.addView(text("Run", 18f))
+        col.addView(button("Start listening") { start() })
+        col.addView(button("Stop") { startService(Intent(this, WakeService::class.java).setAction(WakeService.ACTION_STOP)) })
+        col.addView(button("Test: open Claude now") {
+            if (!openClaude(this)) Toast.makeText(this, "Couldn't find the Claude app", Toast.LENGTH_LONG).show()
+        })
+
+        setContentView(ScrollView(this).apply { addView(col) })
+    }
+
+    override fun onResume() { super.onResume(); refresh() }
+    override fun onPause() { super.onPause(); ui.removeCallbacksAndMessages(null) }
+
+    private fun refresh() {
+        statusView.text = WakeService.status
+        mark(micBtn, granted(Manifest.permission.RECORD_AUDIO))
+        mark(overlayBtn, Settings.canDrawOverlays(this))
+        mark(batteryBtn, (getSystemService(POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(packageName))
+        ui.postDelayed({ refresh() }, 1000)
+    }
+
+    private fun mark(b: Button, done: Boolean) {
+        b.isEnabled = !done
+        b.text = b.text.toString().removePrefix("✓ ").let { if (done) "✓ $it" else it }
+    }
+
+    private fun granted(perm: String) = checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED
+
+    private fun askRuntimePermissions() {
+        val want = mutableListOf(Manifest.permission.RECORD_AUDIO)
+        if (Build.VERSION.SDK_INT >= 33) want += Manifest.permission.POST_NOTIFICATIONS
+        if (Build.VERSION.SDK_INT >= 31) want += Manifest.permission.BLUETOOTH_CONNECT
+        val missing = want.filter { !granted(it) }
+        if (missing.isNotEmpty()) requestPermissions(missing.toTypedArray(), 1)
+    }
+
+    private fun start() {
+        if (!granted(Manifest.permission.RECORD_AUDIO)) { askRuntimePermissions(); return }
+        startForegroundService(Intent(this, WakeService::class.java))
+    }
+
+    private fun restartIfRunning() {
+        if (WakeService.status == "Stopped") return
+        startService(Intent(this, WakeService::class.java).setAction(WakeService.ACTION_STOP))
+        ui.postDelayed({ start() }, 800)
+    }
+
+}
