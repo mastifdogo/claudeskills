@@ -19,6 +19,8 @@
     <queries>
         <package android:name="com.anthropic.claude" />
         <package android:name="moe.shizuku.privileged.api" />
+        <package android:name="com.audible.application" />
+        <package android:name="com.spotify.music" />
         <intent><action android:name="android.intent.action.VOICE_COMMAND" /></intent>
         <intent><action android:name="android.intent.action.ASSIST" /></intent>
         <intent><action android:name="android.intent.action.VOICE_ASSIST" /></intent>

@@ -75,6 +75,21 @@ class MainActivity : Activity() {
             setOnCheckedChangeListener { _, v -> p.edit().putBoolean("assistant", v).apply() }
         })
 
+        col.addView(Switch(this).apply {
+            text = "Save battery: only run speech recognition when someone is talking"
+            isChecked = p.getBoolean("voiceGate", true)
+            setOnCheckedChangeListener { _, v -> p.edit().putBoolean("voiceGate", v).apply(); restartIfRunning() }
+        })
+        col.addView(text("The microphone stays on, but the part that works out the words sleeps until it hears sound louder than the background. " +
+            "Turn it off if it starts missing \u201cHey Claude\u201d.", 13f))
+        col.addView(Switch(this).apply {
+            text = "Audiobook and podcast commands"
+            isChecked = MediaCommands.enabled(this@MainActivity)
+            setOnCheckedChangeListener { _, v -> p.edit().putBoolean("media", v).apply(); restartIfRunning() }
+        })
+        col.addView(text("Say \u201cHey Claude, play my book\u201d for Audible, \u201cHey Claude, play podcast\u201d or \u201cplay music\u201d for Spotify, " +
+            "\u201cHey Claude, pause\u201d, and \u201cHey Claude, resume\u201d. These don't open Claude, and it keeps listening afterwards.", 13f))
+
         col.addView(text("Start voice like the power button", 18f))
         col.addView(text("Android only starts Claude's voice chat when it's asked through its assistant system, the way a long press on the power button does. " +
             "Ordinary apps aren't allowed to ask, so this uses Shizuku, a free app that lends Hey Claude the same permission a computer has over USB debugging. " +

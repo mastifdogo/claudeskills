@@ -47,7 +47,6 @@ class WakeService : Service() {
         // Vosk only hears the words in this list; anything else comes back as [unk].
         // "cloud" and "clod" are there in case the model's word list spells the name differently.
         val PHRASES = setOf("hey claude", "hey cloud", "hey clod", "hi claude", "okay claude")
-        private val GRAMMAR = """["hey claude", "hey cloud", "hey clod", "hi claude", "okay claude", "[unk]"]"""
 
         @Volatile var status: String = "Stopped"
             private set
@@ -117,18 +116,59 @@ class WakeService : Service() {
         listening = true
         val where = if (btOn) "earbuds" else if (wantBt) "phone mic (no earbuds found)" else "phone mic"
         setStatus("Listening for “Hey Claude” on the $where")
+        val gate = prefs(this).getBoolean("voiceGate", true)
+        val media = MediaCommands.enabled(this)
         thread = Thread {
-            val recognizer = Recognizer(m, RATE.toFloat(), GRAMMAR)
-            val buf = ShortArray(RATE / 10)
+            val words = PHRASES + (if (media) MediaCommands.PHRASES.keys else emptySet())
+            val grammar = org.json.JSONArray(words.toList() + "[unk]").toString()
+            val recognizer = Recognizer(m, RATE.toFloat(), grammar)
+            val buf = ShortArray(RATE / 10)            // 100 ms of sound per read
+            val preRoll = ArrayDeque<ShortArray>()      // the half second before speech starts
+            var floor = 200.0                           // background noise level, learned as it goes
+            var talking = !gate                         // with the gate off, the recognizer always runs
+            var quietReads = 0
+
+            // Returns true when the loop should stop (the wake word was heard).
+            fun handle(json: String): Boolean {
+                val text = JSONObject(json).optString("text").trim()
+                if (text.isEmpty()) return false
+                Log.d(TAG, "heard: $text")
+                if (text in PHRASES) { main.post { onWakeWord() }; return true }
+                MediaCommands.PHRASES[text]?.let { cmd -> main.post { setStatus(MediaCommands.run(this, cmd) + ". Still listening.") } }
+                return false
+            }
+
             try {
                 rec.startRecording()
                 while (listening) {
                     val n = rec.read(buf, 0, buf.size)
                     if (n <= 0) continue
-                    if (recognizer.acceptWaveForm(buf, n)) {
-                        val text = JSONObject(recognizer.result).optString("text").trim()
-                        if (text.isNotEmpty()) Log.d(TAG, "heard: $text")
-                        if (text in PHRASES) { main.post { onWakeWord() }; break }
+                    val chunk = if (n == buf.size) buf.copyOf() else buf.copyOf(n)
+                    if (gate) {
+                        var sum = 0.0
+                        for (v in chunk) sum += v.toDouble() * v
+                        val level = Math.sqrt(sum / chunk.size)
+                        if (!talking) {
+                            // Quiet: just track the background level and keep a little sound back.
+                            floor = floor * 0.97 + level * 0.03
+                            if (level > maxOf(floor * 2.5, 300.0)) {
+                                talking = true; quietReads = 0
+                                for (c in preRoll) recognizer.acceptWaveForm(c, c.size)
+                                preRoll.clear()
+                            } else {
+                                preRoll.addLast(chunk); if (preRoll.size > 5) preRoll.removeFirst()
+                                continue
+                            }
+                        } else {
+                            quietReads = if (level < maxOf(floor * 1.8, 220.0)) quietReads + 1 else 0
+                        }
+                    }
+                    if (recognizer.acceptWaveForm(chunk, chunk.size) && handle(recognizer.result)) break
+                    if (gate && quietReads >= 8) {
+                        // About a second of quiet: finish what was said, then stop the recognizer until the next sound.
+                        talking = false; quietReads = 0
+                        if (handle(recognizer.finalResult)) break
+                        recognizer.reset()
                     }
                 }
             } catch (e: Exception) {
