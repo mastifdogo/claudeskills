@@ -17,6 +17,14 @@ android {
     }
 
     signingConfigs {
+        // A fixed key kept in the repository, so every CI build is signed the same way and the
+        // app can update itself. Without it each runner made a new debug key and updates failed.
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
         // CI signs with a fixed key from the repository's secrets so updates install over the
         // old version; without the secrets the debug key is used.
         create("release") {

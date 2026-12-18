@@ -29,6 +29,9 @@ class MainActivity : Activity() {
     private lateinit var micBtn: Button
     private lateinit var overlayBtn: Button
     private lateinit var batteryBtn: Button
+    private lateinit var updateView: TextView
+    private lateinit var updateBtn: Button
+    private var newer: Updater.Release? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -75,6 +78,12 @@ class MainActivity : Activity() {
         col.addView(button("Test: open Claude now") {
             if (!openClaude(this)) Toast.makeText(this, "Couldn't find the Claude app", Toast.LENGTH_LONG).show()
         })
+
+        col.addView(text("Updates", 18f))
+        updateView = text("Version ${Updater.installedName(this)}", 15f)
+        col.addView(updateView)
+        updateBtn = button("Check for updates") { onUpdateButton() }
+        col.addView(updateBtn)
 
         col.addView(text("What Claude can open", 18f))
         col.addView(text("Lists how each way of opening Claude would land, and every screen the Claude app lets other apps open. " +
@@ -143,7 +152,37 @@ class MainActivity : Activity() {
         })
     }
 
-    override fun onResume() { super.onResume(); refresh() }
+    override fun onResume() { super.onResume(); refresh(); checkForUpdate(quiet = true) }
+
+    private fun checkForUpdate(quiet: Boolean) {
+        if (!quiet) updateView.text = "Checking…"
+        Thread {
+            val r = try { Updater.latest() } catch (e: Exception) { null }
+            ui.post {
+                val mine = Updater.installedCode(this)
+                when {
+                    r == null -> if (!quiet) updateView.text = "Version ${Updater.installedName(this)}. Couldn't reach GitHub."
+                    r.code > mine -> { newer = r; updateView.text = "${r.name} is out (you have ${Updater.installedName(this)})."; updateBtn.text = "Install ${r.name}" }
+                    else -> { newer = null; updateView.text = "Version ${Updater.installedName(this)}, the newest."; updateBtn.text = "Check for updates" }
+                }
+            }
+        }.start()
+    }
+
+    private fun onUpdateButton() {
+        val r = newer ?: return checkForUpdate(quiet = false)
+        if (!packageManager.canRequestPackageInstalls()) {
+            Toast.makeText(this, "Allow Hey Claude to install apps, then tap Install again", Toast.LENGTH_LONG).show()
+            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+            return
+        }
+        updateBtn.isEnabled = false
+        Thread {
+            try { Updater.install(this, r) { s -> ui.post { updateView.text = s } } }
+            catch (e: Exception) { ui.post { updateView.text = "Update failed: ${e.message}" } }
+            ui.post { updateBtn.isEnabled = true }
+        }.start()
+    }
     override fun onPause() { super.onPause(); ui.removeCallbacksAndMessages(null) }
 
     private fun refresh() {

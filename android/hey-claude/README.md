@@ -34,7 +34,14 @@ they're connected; Android won't open another app over the lock screen.
 
 ## Updates
 
-Builds are signed with a throwaway key unless these repository secrets are set,
-so until then uninstall the old version before installing a new one:
-`HEYCLAUDE_KEYSTORE_BASE64` (the keystore, base64), `HEYCLAUDE_KEYSTORE_PASSWORD`,
-`HEYCLAUDE_KEY_ALIAS`, `HEYCLAUDE_KEY_PASSWORD`.
+The app updates itself: when you open it, it checks the releases here, and if a
+newer one is out the button under **Updates** says **Install Hey Claude 0.1.N**.
+The first time, Android asks you to let Hey Claude install apps.
+
+Builds are signed with `app/debug.keystore`, kept in the repository so every
+build has the same key and can install over the last one. Builds from before
+0.1.4 used a new key each time, so uninstall those once and install by hand.
+To sign with a private key instead, set these repository secrets (that changes
+the key, so it means one more uninstall): `HEYCLAUDE_KEYSTORE_BASE64` (the
+keystore, base64), `HEYCLAUDE_KEYSTORE_PASSWORD`, `HEYCLAUDE_KEY_ALIAS`,
+`HEYCLAUDE_KEY_PASSWORD`.
