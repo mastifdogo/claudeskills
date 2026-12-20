@@ -2,7 +2,7 @@
 
 How Ledger backs up its database to a NAS, written so any app in such a
 container can do the same. Ledger's own code is the reference:
-`backend/src/backup.ts` (the backup run) and
+`backend/src/backup.ts` (the backup run and the backup folder) and
 `backend/src/nfs.ts` (the NFS client, copied here as `assets/nfs-client.ts`).
 
 ## The shape
@@ -20,25 +20,95 @@ container can do the same. Ledger's own code is the reference:
 - **Settings and the last run's outcome** live in a state directory
   (`/var/lib/myapp/backup`, mode 0700, owned by the service user), outside
   the database, so passwords and tokens are not inside the dumps.
-- **The page shows** the NFS settings, the last run (ok / warning / error),
-  the newest backups on the export, a **Test** button and **Back up now**.
-  With no export set it says plainly that backups are off. A failed scheduled backup also goes on the dashboard.
-- **Restoring** lists the backups on the export, fetches one into the
+- **The page shows** where backups go (the backup folder, or the NFS
+  settings), the last run (ok / warning / error), the newest backups, a
+  **Test** button and **Back up now**. With neither it says plainly that
+  backups are off. A failed scheduled backup also goes on the dashboard.
+- **Restoring** lists the backups, fetches one into the
   state directory, checks it (`pg_restore --list`), then restores it.
 
-## One destination: an NFS export the app connects to itself
+## Where backups go: the backup folder from the Proxmox host
 
-Backups go to one place: an NFS export on the NAS, which the app reaches
-with its own NFSv4.2 client. An unprivileged container can't mount NFS (the
-kernel refuses network filesystems inside a user namespace), and the client
-needs no mount, so nothing is set up on the Proxmox host and the backup
-moves with the container.
+The Proxmox host mounts **one** NFS share from the NAS (Datacenter → Storage
+→ Add → NFS; it appears at `/mnt/pve/<id>`), and passes a folder from it into
+each container at **`/backup`** as a mount point
+(`pct set <ctid> -mpN /mnt/pve/nas/<app>,mp=/backup`). The container never
+talks to the NAS: to the app, `/backup` is an ordinary folder, so it needs
+no NFS client, no capability and no settings beyond the folder inside it
+and the days to keep. The same share holds every server's folder. Ledger,
+DMS, the wiki, the devotion server and the print server all do this (DMS's
+documents come in the same way, at `/data`).
 
-Offer nothing else: no SMB share, no folder the host mounts in, no cloud
-drive. Every extra destination is another client to keep working, another
-set of settings on the page and another way for a restore to fail. An
-off-site copy is the NAS's job (TrueNAS Cloud Sync or replication of the
-backup dataset), not the app's.
+```
+NAS (NFS export)  ──NFS──▶  Proxmox host            ──bind mount──▶  container
+  tank/backups               /mnt/pve/nas/<app>                         /backup
+```
+
+- **Only a mount point counts.** An empty `/backup` on the container's own
+  disk would be lost with the container, so the app never writes to a
+  `/backup` that isn't a mount point (its device differs from `/`'s), and
+  says so. `BACKUP_DIR` and `BACKUP_DIR_MOUNT_CHECK=0` exist for tests only.
+- **While it is mounted it is used**, and the NFS export settings are not
+  (they come back if the mount is removed). The page shows a **Backup
+  folder** card instead of the NFS fields: the path, **Folder inside it**
+  (default `<app>`), **Keep for (days)**, **Test**, the list and Download or
+  Restore.
+- **The same rules as on NFS**: one folder per run, written as `.<name>.tmp`
+  and renamed when complete; old ones removed by the time in their name;
+  never fall back to writing anywhere else when the NAS is away.
+- **Permission denied** means the app's uid (990 in the container, 100990
+  on the host for an unprivileged container) can't write the folder: say
+  so, with the fix: `chown -R 100990:100990 <folder>` on the host (refused
+  under root squash: then on the NAS), or Mapall on the NAS's export.
+  `assets/backup_folder.py` and `assets/backup-folder.mjs` word it this way.
+- **The host's side** is `sh pve-template.sh backup <ctid> <host-folder>`
+  (`assets/pve-template.sh`): it checks the folder exists (and says how to
+  add the NFS storage if not), notes when it isn't on NFS, refuses a second
+  `/backup`, adds the mount point, and tries writing as the app's host uid,
+  printing the `chown` or Mapall fix if that fails. Set `BACKUP_UID` and
+  `APP_USER` in the copy. Then `pct reboot <ctid>`.
+- **The units**: every unit that backs up (the app, `<app>-backup.service`)
+  gets `ReadWritePaths=-/backup` (the `-`: no error when there is none).
+- **Mount points are left out of vzdump**, so Proxmox's own backups of the
+  container don't copy the NAS into itself.
+
+**The code.** Python: vendor `assets/backup_folder.py` beside
+`nfs_client.py`. `mounted()` is the folder or None; `test(root, dir)`,
+`save_backup(root, dir, folder, items, keep_days)`, `list_backups` and
+`fetch_backup` match the NFS client's backup flow, so the app branches once
+on where backups go. Node: `assets/backup-folder.mjs`: `backupFolder()` is
+the folder or null, and `folderClient(root)` answers the NFS client's calls
+(mkdirp, walk, readdir, lookup, upload, download, remove, removeTree,
+rename, freeBytes) with paths for file handles, so code written for
+`withNfs()` runs on it unchanged; append `folderHint(err)` to errors.
+Ledger's TypeScript is `backupFolder()` in `backend/src/backup.ts`.
+
+**Test it** with a temporary folder as `BACKUP_DIR` and
+`BACKUP_DIR_MOUNT_CHECK=0`: a run with nothing set goes there; the list,
+fetch or restore work; old ones go; the folder-inside-it form keeps the
+saved NFS settings; and with the mount check on, a plain folder is refused.
+
+**`docs/backup-folder.md`** for the user, with these sections: what you
+need; 1. on the NAS, a folder for backups (one share for all servers,
+limited to the Proxmox host's address, Mapall or per-folder owners, ZFS
+snapshots); 2. on the Proxmox host, mount the NAS (the NFS storage, ID
+`nas`); 3. a folder for the app and its owner (`chown 100990:100990`);
+4. pass it in (`pve-template.sh backup`, or `pct set -mpN` by hand);
+5. check it (`findmnt /backup`, a write as the app's user, Test, Back up
+now); how it behaves; restore; troubleshooting (permission denied, no
+mount, won't start, read-only, stale file handle); moving or removing it.
+Copy the print server's or the wiki's and change the names.
+
+## The fallback: an NFS export the app connects to itself
+
+For a container with no backup folder (one from before it, or a host without
+the NAS mounted), the app can still reach an NFS export with its own
+NFSv4.2 client. An unprivileged container can't mount NFS (the kernel
+refuses network filesystems inside a user namespace), and the client needs
+no mount. Keep it until every server has moved to the backup folder; offer
+nothing else: no SMB share, no cloud drive. An off-site copy is the NAS's
+job (TrueNAS Cloud Sync or replication of the backup dataset), not the
+app's.
 
 ## NFS: the app's own NFSv4.2 client, no mount
 

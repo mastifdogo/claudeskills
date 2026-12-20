@@ -49,8 +49,15 @@ pct create <ctid> local:vztmpl/<template>.tar.zst \
   --cores 1 --memory 512 --swap 256 --rootfs local-lvm:8 \
   --net0 name=eth0,bridge=vmbr0,ip=dhcp --password
 sh pve-template.sh token <ctid>    # a private repository: the token, before the first start
+sh pve-template.sh backup <ctid> /mnt/pve/nas/<app>   # the backup folder, at /backup
 pct start <ctid>
 ```
+
+`pve-template.sh backup` passes a folder from the NAS share the host has
+mounted (Datacenter → Storage → NFS, ID `nas`) into the container at
+`/backup`, and checks the app's user (uid 990, 100990 on the host) can
+write there; if not it prints the `chown` or Mapall fix. Backups then go
+there as ordinary files (`references/backups.md`).
 
 `pve-template.sh token <ctid>` writes `/etc/<app>/github-token` (0600, owned
 by the container's root) into the stopped container's filesystem with `pct

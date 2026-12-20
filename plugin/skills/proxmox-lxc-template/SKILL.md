@@ -1,6 +1,6 @@
 ---
 name: proxmox-lxc-template
-description: Build a ready-to-run Proxmox LXC container template (a Debian rootfs .tar.zst with an application, its database and first-boot setup pre-installed), publish it from GitHub Actions, have containers update themselves from GitHub releases, and get a container made from it running, with Ledger's release process and Ledger's web look so every such container works and looks alike. Use when asked to package an app or service as a Proxmox container or CT template, build or fix an LXC template or its build script, set up first-boot provisioning, HTTPS with a certificate authority per container (Caddy), or an updater that installs new releases inside the container, back it up to an NFS export on a NAS, make a container reached from the internet through a VPS and WireGuard gateway check the Pocket ID token on that traffic itself, push or tag a release of such an app, style its web pages, or debug a container made from such a template (can't log in on the console, service won't start, Tailscale or bind mounts not working, not reachable on the network, NFS backups refused).
+description: Build a ready-to-run Proxmox LXC container template (a Debian rootfs .tar.zst with an application, its database and first-boot setup pre-installed), publish it from GitHub Actions, have containers update themselves from GitHub releases, and get a container made from it running, with Ledger's release process and Ledger's web look so every such container works and looks alike. Use when asked to package an app or service as a Proxmox container or CT template, build or fix an LXC template or its build script, set up first-boot provisioning, HTTPS with a certificate authority per container (Caddy), or an updater that installs new releases inside the container, back it up to a NAS (a folder the Proxmox host mounts and passes in at /backup, or an NFS export), make a container reached from the internet through a VPS and WireGuard gateway check the Pocket ID token on that traffic itself, push or tag a release of such an app, style its web pages, or debug a container made from such a template (can't log in on the console, service won't start, Tailscale or bind mounts not working, not reachable on the network, NFS backups refused).
 ---
 
 # Proxmox LXC templates
@@ -25,8 +25,8 @@ changing a build script**, and again when a container misbehaves.
 | `.github/workflows/release.yml` | Tests, publishes a GitHub Release, rebuilds the template into the fixed `lxc-template` release when the middle number goes up (`assets/release.yml`) |
 | `.github/workflows/ci.yml` | Builds and checks the template on every push, publishing nothing (`assets/ci.yml`) |
 | `deploy/<app>-update` + `.service`, `.timer`, `.path` | If it updates itself: the root updater that installs new GitHub releases, from a private repository too with a read-only token saved on the Updates page (`assets/update.*`) |
-| `deploy/pve-template.sh` | For the Proxmox host: downloads the template from a private repository with a token, and puts the token into a new container before its first start (`assets/pve-template.sh`, `references/proxmox.md`) |
-| `deploy/<app>-backup.service` + `.timer` | If it backs up: one command run by the page, the timer and the updater (`assets/backup.*`); NFS without a mount (`assets/nfs-client.ts`, or `assets/nfs_client.py` for a Python app) |
+| `deploy/pve-template.sh` | For the Proxmox host: downloads the template from a private repository with a token, puts the token into a new container before its first start, and passes the backup folder in at /backup (`assets/pve-template.sh`, `references/proxmox.md`) |
+| `deploy/<app>-backup.service` + `.timer` | If it backs up: one command run by the page, the timer and the updater (`assets/backup.*`); the backup folder the host passes in at /backup (`assets/backup_folder.py`, `assets/backup-folder.mjs`), else NFS without a mount (`assets/nfs-client.ts`, or `assets/nfs_client.py` for a Python app) |
 | `static/app.css`, `static/shell.js`, its pages | Ledger's look: the frame with its full-width window, Settings' tabs, the choose-your-password and Updates pages (`assets/ui/`); optional Wallhaven wallpapers (`references/wallpapers.md`) |
 | `lib/outside-auth.mjs` (or `outside_auth.py`) | If it's reached from outside through the VPS: the app's own check of the Pocket ID token on traffic from the WireGuard gateway (`assets/outside-auth.mjs`, `assets/outside_auth.py`; `references/outside-auth.md`) |
 | docs | How to create a container from it, in the user's words (`references/proxmox.md` has the commands) |
@@ -60,9 +60,10 @@ Ask, or read from the repository, before writing anything:
   read it (pitfall 15). First boot generates the admin password into a
   root-only file; the first sign-in makes the admin choose their own (4
   characters or more). The Proxmox console is text only.
-- **Where backups go**: an NFS export on the NAS, and nowhere else. The
-  container can't mount it; the app connects itself: see section 7 and
-  `references/backups.md`.
+- **Where backups go**: the NAS. The Proxmox host mounts one share from it
+  and passes a folder into each container at `/backup`; the app writes
+  ordinary files there. An NFS export the app reaches itself is the
+  fallback while servers move. See section 7 and `references/backups.md`.
 - **How it updates**: nothing, or an updater inside the container that
   installs new GitHub releases. A template is used for months, so a service
   people rely on should update itself: see section 5 and
@@ -254,16 +255,31 @@ API, no key, safe-for-work only), the server downloads them
 
 Read `references/backups.md` before writing a backup. In short: one command
 (`<app> backup run`) makes a folder per run (the dump, written under a
-temporary name and renamed when complete), sends it to the NFS export the
-admin chose, removes ones older than the days they set, and records the
-outcome for the page. The page, `assets/backup.timer` and the updater all
+temporary name and renamed when complete), puts it in the backup folder (or
+the NFS export), removes ones older than the days the admin set, and records
+the outcome for the page. The page, `assets/backup.timer` and the updater all
 run it.
 
-- **NFS only.** An unprivileged container can't mount NFS, so the app
-  connects itself: `assets/nfs-client.ts`, an NFSv4.2 client with no
-  dependencies, or for a Python app `assets/nfs_client.py`, the same client
-  in Python, which also does the backup run, list and fetch. No SMB, no host
-  mount, no cloud drive: an off-site copy is the NAS's job.
+- **The backup folder first.** The Proxmox host mounts one NFS share from
+  the NAS (Datacenter → Storage → NFS, at `/mnt/pve/<id>`) and passes a
+  folder from it into the container at `/backup`
+  (`sh pve-template.sh backup <ctid> <folder>`: adds the mount point,
+  refuses a second one, checks the app's uid can write there). While
+  `/backup` is mounted, backups go there as ordinary files and the NFS
+  settings are not used; a `/backup` that isn't a mount point is never
+  written to. Python: `assets/backup_folder.py` (same calls as
+  `nfs_client.py`'s backup flow); Node: `assets/backup-folder.mjs`
+  (`folderClient()` answers the NFS client's calls on a folder). Units that
+  back up get `ReadWritePaths=-/backup`. The page shows a **Backup folder**
+  card (folder inside it, days to keep, Test) in place of the NFS fields.
+  Write `docs/backup-folder.md` for the user, with the sections in the
+  reference.
+- **The NFS export is the fallback**, for a container with no backup folder:
+  the app connects itself, since an unprivileged container can't mount
+  NFS: `assets/nfs-client.ts`, an NFSv4.2 client with no dependencies, or
+  for a Python app `assets/nfs_client.py`, the same client in Python, which
+  also does the backup run, list and fetch. No SMB, no cloud drive: an
+  off-site copy is the NAS's job.
 - For NFS, give every unit that runs a backup `CAP_NET_BIND_SERVICE` and
   nothing else, so it connects from a reserved port and the NAS can keep
   "Allow non-root mount" off (`assets/backup.service`, and the commented
@@ -355,9 +371,11 @@ LAN address works as before, local passwords included.
   the template on a real Proxmox host yourself; if nobody has, say so, and
   list what to look at on the first boot: the console login, `systemctl
   status <app>-firstboot <app>`, the web page.
-- If it backs up: a backup was run against an NFS export (real or the
-  fake server; say which), old ones were removed, and one
-  was restored.
+- If it backs up: a backup was run to the backup folder (a temporary
+  folder with `BACKUP_DIR` and `BACKUP_DIR_MOUNT_CHECK=0` in tests, or a
+  real `/backup`; say which) and to an NFS export (real or the fake server),
+  a `/backup` that isn't a mount point was refused, old ones were removed,
+  and one was restored.
 - Its pages use `assets/ui/`: each in the full-width window with its title
   bar, Settings as a row of tabs, and they were looked at in light and
   dark, desktop and phone.

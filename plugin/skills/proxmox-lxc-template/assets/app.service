@@ -26,6 +26,8 @@ TasksMax=64
 NoNewPrivileges=yes
 ProtectSystem=strict
 ReadWritePaths=/app/data
+# If "Back up now" runs in this service: the backup folder the Proxmox host passes in.
+#ReadWritePaths=-/backup
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes

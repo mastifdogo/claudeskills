@@ -7,7 +7,7 @@ listed by this repository's marketplace (`.claude-plugin/marketplace.json`).
 
 | Skill | What it is for |
 |---|---|
-| [`proxmox-lxc-template`](plugin/skills/proxmox-lxc-template/) | Package an application as a ready-to-run Proxmox LXC container template: the build script, first-boot setup, HTTPS through Caddy with a certificate authority made in each container (as DMS does), publishing from GitHub Actions, updating itself from GitHub releases (private repositories too, with a read-only token per container), backups to an NFS export on a NAS, and fixing a container that misbehaves. Releases the way Ledger does (the template rebuilt into one fixed release when the middle number goes up, pages-only releases), and gives the app Ledger's web look so every container looks alike. Written from getting a real one running, mistakes included. |
+| [`proxmox-lxc-template`](plugin/skills/proxmox-lxc-template/) | Package an application as a ready-to-run Proxmox LXC container template: the build script, first-boot setup, HTTPS through Caddy with a certificate authority made in each container (as DMS does), publishing from GitHub Actions, updating itself from GitHub releases (private repositories too, with a read-only token per container), backups to a NAS (a folder the Proxmox host mounts and passes in at /backup, or an NFS export), a Pocket ID check on traffic from the VPS gateway, and fixing a container that misbehaves. Releases the way Ledger does (the template rebuilt into one fixed release when the middle number goes up, pages-only releases), and gives the app Ledger's web look so every container looks alike. Written from getting a real one running, mistakes included. |
 | [`ledger-module`](plugin/skills/ledger-module/) | Build, change, check and release modules for [Ledger](https://github.com/mastifdogo/Bookeeping), the self-hosted bookkeeping app. |
 | [`ledger-ui`](plugin/skills/ledger-ui/) | Small changes to Ledger's own web pages (layout, wording, a toggle, a column) with as little reading as possible: a map of which file is which page, the house style, and two scripts that serve a scratch Ledger and screenshot pages. Such a change ships as a pages-only release, with no restart. |
 | [`quickbooks-to-ledger`](plugin/skills/quickbooks-to-ledger/) | Turn QuickBooks exports into a Ledger database dump that can be restored in Ledger. |
@@ -50,15 +50,20 @@ plugin/skills/proxmox-lxc-template/
                                 a private repository with a read-only token per container)
   references/releasing.md       pushing a release: version number, run the workflow, check it
   references/ui-style.md        Ledger's look for the app's pages: frame, classes, rules
-  references/backups.md         backups to an NFS export on a NAS, without a mount;
-                                the NAS set-up, and the security points
+  references/backups.md         backups to a NAS: the folder the Proxmox host passes in at
+                                /backup, or else an NFS export without a mount; the NAS
+                                set-up, and the security points
+  references/outside-auth.md    a container reached from the internet through the VPS
+                                checks the Pocket ID token on the gateway's traffic
   references/https.md           HTTPS as DMS does it: Caddy on 80/443, the app on 127.0.0.1,
                                 a certificate authority made at first boot, /ca.crt, names
   scripts/build-lxc-template.sh starting point for a template build (mmdebstrap)
   scripts/check-template.py     looks inside a finished template for those mistakes
   assets/                       first-boot script and units, an app unit, tls.sh and Caddy's
                                 drop-in (HTTPS), the updater and
-                                its units, pve-template.sh (the host: a private template, the token), backup units, an NFSv4.2 client and a fake NFS
+                                its units, pve-template.sh (the host: a private template, the token, the backup
+                                folder), backup units, the backup folder (Python and Node), the
+                                Pocket ID check (outside-auth.mjs, outside_auth.py), an NFSv4.2 client and a fake NFS
                                 server for its tests (TypeScript, and the same in Python), release and CI workflows, PostgreSQL
                                 source and small-container settings
   assets/ui/                    Ledger's stylesheet (app.css), the sidebar script, optional dark
