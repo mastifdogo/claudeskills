@@ -1,6 +1,6 @@
 ---
 name: proxmox-lxc-template
-description: Build a ready-to-run Proxmox LXC container template (a Debian rootfs .tar.zst with an application, its database and first-boot setup pre-installed), publish it from GitHub Actions, have containers update themselves from GitHub releases, and get a container made from it running, with Ledger's release process and Ledger's web look so every such container works and looks alike. Use when asked to package an app or service as a Proxmox container or CT template, build or fix an LXC template or its build script, set up first-boot provisioning, HTTPS with a certificate authority per container (Caddy), or an updater that installs new releases inside the container, back it up to an NFS export on a NAS, push or tag a release of such an app, style its web pages, or debug a container made from such a template (can't log in on the console, service won't start, Tailscale or bind mounts not working, not reachable on the network, NFS backups refused).
+description: Build a ready-to-run Proxmox LXC container template (a Debian rootfs .tar.zst with an application, its database and first-boot setup pre-installed), publish it from GitHub Actions, have containers update themselves from GitHub releases, and get a container made from it running, with Ledger's release process and Ledger's web look so every such container works and looks alike. Use when asked to package an app or service as a Proxmox container or CT template, build or fix an LXC template or its build script, set up first-boot provisioning, HTTPS with a certificate authority per container (Caddy), or an updater that installs new releases inside the container, back it up to an NFS export on a NAS, make a container reached from the internet through a VPS and WireGuard gateway check the Pocket ID token on that traffic itself, push or tag a release of such an app, style its web pages, or debug a container made from such a template (can't log in on the console, service won't start, Tailscale or bind mounts not working, not reachable on the network, NFS backups refused).
 ---
 
 # Proxmox LXC templates
@@ -28,6 +28,7 @@ changing a build script**, and again when a container misbehaves.
 | `deploy/pve-template.sh` | For the Proxmox host: downloads the template from a private repository with a token, and puts the token into a new container before its first start (`assets/pve-template.sh`, `references/proxmox.md`) |
 | `deploy/<app>-backup.service` + `.timer` | If it backs up: one command run by the page, the timer and the updater (`assets/backup.*`); NFS without a mount (`assets/nfs-client.ts`, or `assets/nfs_client.py` for a Python app) |
 | `static/app.css`, `static/shell.js`, its pages | Ledger's look: the frame with its full-width window, Settings' tabs, the choose-your-password and Updates pages (`assets/ui/`); optional Wallhaven wallpapers (`references/wallpapers.md`) |
+| `lib/outside-auth.mjs` (or `outside_auth.py`) | If it's reached from outside through the VPS: the app's own check of the Pocket ID token on traffic from the WireGuard gateway (`assets/outside-auth.mjs`, `assets/outside_auth.py`; `references/outside-auth.md`) |
 | docs | How to create a container from it, in the user's words (`references/proxmox.md` has the commands) |
 
 Copy the files from this skill into the application's repository and adapt
@@ -322,7 +323,30 @@ at `/ca.crt` and redirects everything else; HSTS for 30 days.
   `/ca.crt` on its Settings. Every non-browser client trusts the root (or a
   root the user confirmed); none switches checking off.
 
-## 10. What "done" means
+## 10. Outside access through the VPS
+
+If the container will be published to the internet (a public VPS with
+Caddy and Pocket ID, a WireGuard tunnel to a gateway container on the LAN),
+the app checks Pocket ID itself as well. Read `references/outside-auth.md`.
+In short: a request whose client address is the gateway's is let in only
+with a valid Pocket ID ID token in `Authorization: Bearer` (signature
+against Pocket ID's keys, issuer, audience, expiry, this app's group; 401,
+403, or 503 if Pocket ID can't be reached, never let through). Every other
+LAN address works as before, local passwords included.
+
+- Copy `assets/outside-auth.mjs` (Node, `jose`) or `assets/outside_auth.py`
+  (Python, PyJWT) and call it first in the request handler, before static
+  files, login and the API.
+- The client address is the last `X-Forwarded-For` entry, and only when the
+  connection comes from 127.0.0.1 (the container's own Caddy).
+- Its settings are `/etc/<app>/outside-auth.conf`, written from the Proxmox
+  host only (`pct exec`), never from a web page. No file: not published,
+  nothing checked. A bad file: the app doesn't start. Settings shows the
+  state read-only.
+- Tests sign tokens with a key pair made in the test and a local JWKS
+  server, and cover every refusal and a good token.
+
+## 11. What "done" means
 
 - The build script ran (in CI if not locally) and `check-template.py` passes.
 - If it updates itself: the updater was run against real releases (install,
@@ -346,3 +370,7 @@ at `/ca.crt` and redirects everything else; HSTS for 30 days.
 - The docs tell someone who has never seen the repository how to get from
   the release page to a logged-in application, including trusting the root
   certificate on each device.
+- If it's reached from outside: from the gateway's address it answers 401
+  without a token and with a forged `X-Forwarded-For`, 403 for a user not in
+  its group, and the app through the VPS for one who is; from the rest of
+  the LAN nothing changed.
