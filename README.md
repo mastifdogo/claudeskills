@@ -12,6 +12,7 @@ listed by this repository's marketplace (`.claude-plugin/marketplace.json`).
 | [`ledger-ui`](plugin/skills/ledger-ui/) | Small changes to Ledger's own web pages (layout, wording, a toggle, a column) with as little reading as possible: a map of which file is which page, the house style, and two scripts that serve a scratch Ledger and screenshot pages. Such a change ships as a pages-only release, with no restart. |
 | [`quickbooks-to-ledger`](plugin/skills/quickbooks-to-ledger/) | Turn QuickBooks exports into a Ledger database dump that can be restored in Ledger. |
 | [`dms-api`](plugin/skills/dms-api/) | Build a program that talks to [DMS](https://github.com/mastifdogo/DMS), the self-hosted document archive: search, read, upload and edit documents, ask questions, and fetch Claude-written summary pages over its JSON API. Carries the API reference and a small Python client with no dependencies. |
+| [`mcp-connection-file`](plugin/skills/mcp-connection-file/) | Connect a home-lab container's app to the MCP server (mastifdogo/mcp-server) so Claude can read it: the app's `mcp-connection` command, a read-only token, and the `mcp-connection/1` file that describes its tools. Used with `proxmox-lxc-template`. |
 
 ## Install
 

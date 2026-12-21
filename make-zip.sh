@@ -4,7 +4,7 @@
 # Run after changing a skill's folder.
 set -eu
 cd "$(dirname "$0")"
-for skill in proxmox-lxc-template ledger-module ledger-ui quickbooks-to-ledger dms-api; do
+for skill in proxmox-lxc-template ledger-module ledger-ui quickbooks-to-ledger dms-api mcp-connection-file; do
 	rm -f "$skill-skill.zip"
 	if command -v zip >/dev/null 2>&1; then
 		(cd plugin/skills && zip -qrX "../../$skill-skill.zip" "$skill" -x '*/__pycache__/*' '*.pyc')

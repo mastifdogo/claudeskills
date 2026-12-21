@@ -29,6 +29,7 @@ changing a build script**, and again when a container misbehaves.
 | `deploy/<app>-backup.service` + `.timer` | If it backs up: one command run by the page, the timer and the updater (`assets/backup.*`); the backup folder the host passes in at /backup (`assets/backup_folder.py`, `assets/backup-folder.mjs`), else NFS without a mount (`assets/nfs-client.ts`, or `assets/nfs_client.py` for a Python app) |
 | `static/app.css`, `static/shell.js`, its pages | Ledger's look: the frame with its full-width window, Settings' tabs, the choose-your-password and Updates pages (`assets/ui/`); optional Wallhaven wallpapers (`references/wallpapers.md`) |
 | `lib/outside-auth.mjs` (or `outside_auth.py`) | If it's reached from outside through the VPS: the app's own check of the Pocket ID token on traffic from the WireGuard gateway (`assets/outside-auth.mjs`, `assets/outside_auth.py`; `references/outside-auth.md`) |
+| `<app> mcp-connection` | If the app has an API Claude may read: a read-only token and the home lab MCP server's connection file (the `mcp-connection-file` skill) |
 | docs | How to create a container from it, in the user's words (`references/proxmox.md` has the commands) |
 
 Copy the files from this skill into the application's repository and adapt
