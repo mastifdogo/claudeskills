@@ -1,14 +1,15 @@
 ---
 name: mcp-connection-file
-description: "Use with proxmox-lxc-template when a home-lab container's app should be readable by Claude through mastifdogo/mcp-server: add its mcp-connection command and mcp-connection/1 file."
+description: "Use with proxmox-lxc-template when a home-lab container's app should be readable by Claude through mastifdogo/mcp-server, or should let Claude create drafts (invoices, quotes, estimates) there: add its mcp-connection command and mcp-connection/1 file."
 ---
 
 # Connecting a container to the home lab's MCP server
 
-The home lab's MCP server (mastifdogo/mcp-server) gives Claude read-only
-access to the other containers. It has no code for any of them: each
-container describes itself in a **connection file**, and the MCP server
-loads it. Use this alongside `proxmox-lxc-template` for any app with an API
+The home lab's MCP server (mastifdogo/mcp-server) is a bridge between
+Claude and the other containers. It has no code for any of them: each
+container publishes its own tools in a **connection file**, and the MCP
+server loads it. Tools read, except **draft tools** (below), which create a
+draft for the user to review in the app and nothing else. Use this alongside `proxmox-lxc-template` for any app with an API
 (Ledger, the wiki, DMS-like services), unless the user says Claude must not
 see it. The MCP server's README, section "Connection files", is the full
 reference: read it from the repository if anything here seems out of date.
@@ -18,7 +19,8 @@ reference: read it from the repository if anything here seems out of date.
 A command, `<app> mcp-connection`, run as root in the app's own container.
 It:
 
-1. creates (or replaces) a **read-only** API token named `mcp-server`;
+1. creates (or replaces) a **read-only** API token named `mcp-server`
+   (with `--drafts`, one that may also create drafts: see below);
 2. prints the connection file to stdout, and nothing else (messages go to
    stderr).
 
@@ -34,9 +36,10 @@ On the Proxmox host, over the home network:
 
 ```sh
 sh pve-template.sh connect <mcp-ctid> <app-ctid> <app>
+sh pve-template.sh connect <mcp-ctid> <app-ctid> <app> --drafts   # options after <app> go to its command
 ```
 
-This runs `<app> mcp-connection` in the app's container, saves the output as
+This runs `<app> mcp-connection [options]` in the app's container, saves the output as
 `/etc/mcp-server/connections/<name>.json` in the MCP server's container (root
 writes it, the service only reads it), reloads the server and runs
 `mcp-server check`. Running it again replaces the file. With a file on the
@@ -78,8 +81,9 @@ why):
   `http://` only to a home-network address (a private IP, `.lan`, `.local`,
   `.home.arpa` or a bare name); `check` warns about plain http.
 - `token`: sent as `Authorization: Bearer <token>`.
-- Every tool is one **GET**. There is no `method` field, and a tool that has
-  one is refused. Don't add write endpoints to the API for the MCP server.
+- A tool is one **GET**, unless it has `"write": true` (a draft tool, below).
+  There is no `method` field, and a tool that has one is refused. No PUT,
+  PATCH or DELETE, ever.
 - `tools[].name`: lowercase letters, digits and `_`.
 - `tools[].description` is required: it is how Claude knows when to use the
   tool. `about` tells Claude what the whole server holds.
@@ -95,10 +99,61 @@ why):
 - At most 50 tools. Offer the few reads that answer real questions (search,
   one item, a list, a summary), not every endpoint.
 
+## Draft tools: creating, never changing
+
+When the user wants Claude to create something in an app (Ledger's Sales
+invoices, estimates and quotes, for example), the app publishes **draft
+tools**. A draft tool creates one new draft that the user reviews and sends
+from the app; it can't send, issue, post, approve, edit or delete anything.
+
+```json
+{ "name": "create_invoice", "title": "Create a draft invoice",
+  "description": "Creates a new DRAFT invoice for an existing customer. Nothing is sent: the owner reviews it in Ledger. Use it only when the owner asks.",
+  "path": "/m/sales/invoices", "write": true,
+  "params": {
+    "customer_id": { "type": "integer", "required": true, "minimum": 1 },
+    "lines": { "type": "array", "required": true, "max_items": 200,
+      "items": { "description": { "type": "string", "required": true, "max_length": 1000 },
+                 "quantity": { "type": "number", "minimum": 0 },
+                 "unit_price": { "type": "number", "required": true } } } } }
+```
+
+- `"write": true` makes the tool one **POST** to `base_url` + `path`, with
+  the arguments that aren't in the path as a JSON body. The app answers
+  200 or 201 with JSON: what it made, with its id and status `draft`.
+- Only draft tools may have a list parameter: `"type": "array"` with
+  `items` (1 to 20 simple fields, each spec'd like a parameter) and
+  `max_items` (at most 200). Each entry is checked field by field.
+- A draft tool's `result` is `json`.
+- **Two locks, both needed.** The app lists draft tools, and gives its token
+  the right to create, only when its command is run with `--drafts`. The MCP
+  server loads them only when its own `mcp-server.conf` (root's file) has
+  `allow_writes = <name>`; otherwise it leaves them out and `check` says so.
+  Without `--drafts` the command makes a read-only token again, which takes
+  the right away.
+- **In the app**, check the token in one place, as for reads: a token with
+  the draft right may POST only to the exact create paths listed (a list in
+  the code, like Ledger's `DRAFT_CREATES` in `api-tokens.ts`), with only the
+  fields of a plain draft (refuse any other field with 422, don't drop it:
+  no status, no "send", no links to other records). Run that one request
+  with the least role that can create (Ledger: bookkeeper); everywhere else
+  the token is still a viewer. Record the token's name as who created it.
+- The create endpoint must make a draft whatever it is sent, and must not
+  email, post to the books or number anything as final. Prefer an endpoint
+  the app's own pages already use for "new draft" over a new one.
+- Descriptions say it only makes a draft, that nothing is sent, and to use
+  it only when the owner asks. Name them `create_<thing>`.
+- Publish the reads Claude needs to fill one in (customers with their ids,
+  categories, taxes), next to the draft tools.
+
 ## Done means
 
 - `<app> mcp-connection` prints a file that parses, with the right `format`
   and `name`, and makes a token that is refused for every write.
+- With draft tools: `<app> mcp-connection --drafts` lists them and makes a
+  token that can POST each create path and is refused for everything else
+  that writes (send, edit, delete, other fields, other paths: 403 or 422);
+  without `--drafts`, no draft tools and the create paths answer 403.
 - Every tool's path answers 200 with that token, with the documented
   parameters.
 - Loaded into a scratch MCP server (`MCP_CONFIG=<dir> node src/main.mjs
@@ -134,3 +189,9 @@ this way (DMS is built into the MCP server, so `dms` is taken):
   MCP server's 4 MB.
 - **Test it**: a test that every tool's path answers 200 with the token and
   that writes are refused, plus `mcp-server check` with the generated file.
+- **Ledger's Sales drafts** (the first draft tools): the token reads Sales
+  through the module API only on the paths in `MODULE_READS`, and with
+  `--drafts` may POST `/m/sales/{invoices,quotes,estimates}`, which Sales
+  already makes as drafts. Sales' `customer_id` is the Sales customer's id,
+  not Ledger's entity id, so `sales_customers` comes first. Prices are
+  dollars with 2 decimals (`45.5`), not cents.
