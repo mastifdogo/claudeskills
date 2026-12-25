@@ -264,8 +264,12 @@ run it.
 - **The backup folder first.** The Proxmox host mounts one NFS share from
   the NAS (Datacenter → Storage → NFS, at `/mnt/pve/<id>`) and passes a
   folder from it into the container at `/backup`
-  (`sh pve-template.sh backup <ctid> <folder>`: adds the mount point,
-  refuses a second one, checks the app's uid can write there). While
+  (`sh pve-template.sh backup <ctid> <folder>`: adds or replaces the
+  mount point). **The container's uids never reach the NAS**: a bindfs mount
+  on the host shows the folder as the app's user inside and writes as the
+  host's root outside, so the NAS lets in only Proxmox (Maproot, never
+  Mapall) and a breakout has no rights on the share. The same for any other
+  NAS folder: `pve-template.sh share <ctid> <folder> <path>`. While
   `/backup` is mounted, backups go there as ordinary files and the NFS
   settings are not used; a `/backup` that isn't a mount point is never
   written to. Python: `assets/backup_folder.py` (same calls as

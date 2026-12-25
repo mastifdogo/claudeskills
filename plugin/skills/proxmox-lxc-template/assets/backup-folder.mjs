@@ -50,11 +50,10 @@ function child(dir, name) {
 
 const entry = (name, full, st) => ({ name, fh: full, attr: { type: st.isDirectory() ? NF4DIR : st.isFile() ? NF4REG : 0, size: st.size, mtime: st.mtimeMs } });
 
-/** What a failed write means on the host, for a person (app runs as uid, 100000 more on the host). */
+/** What a failed write means on the host, for a person (the app runs as uid). */
 export function folderHint(err, uid = process.getuid?.() ?? 990) {
-	const host = uid + 100000;
 	if (['EACCES', 'EPERM', 'EROFS'].includes(err.code)) {
-		return ` On the Proxmox host, make the folder writable by the app's user (uid ${uid} in the container, ${host} on the host): chown -R ${host}:${host} <the folder>, or map all users to it on the NAS; and check the mount point isn't read-only (pct config <ctid>).`;
+		return ` On the Proxmox host, pass the folder in again: sh pve-template.sh backup <ctid> <the folder on the NAS>. In the container it then belongs to the app's user (uid ${uid}), and the NAS sees only the Proxmox host. Also check the mount point isn't read-only (pct config <ctid>).`;
 	}
 	if (err.code === 'ENOSPC') return ' The NAS is full.';
 	if (['EIO', 'ESTALE', 'ETIMEDOUT'].includes(err.code)) return ' The NAS may be off or unreachable from the Proxmox host.';

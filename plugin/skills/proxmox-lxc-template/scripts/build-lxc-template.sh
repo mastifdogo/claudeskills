@@ -15,7 +15,7 @@ set -euo pipefail
 
 # --- APP: change these ------------------------------------------------------------
 APP=myapp                       # lowercase; names the template, units and paths
-APP_USER_UID=990                # fixed, so a host directory can be chown'ed for it (100000 + this)
+APP_USER_UID=990                # fixed: pve-template.sh passes host folders in as this user
 # Packages the container needs. --variant=apt installs almost nothing, so list
 # everything, including what a person notices only when it is missing:
 #   systemd-sysv  init          login     the console's login prompt (not default from Debian 13)

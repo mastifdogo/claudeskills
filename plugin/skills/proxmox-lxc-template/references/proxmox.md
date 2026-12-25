@@ -55,8 +55,10 @@ pct start <ctid>
 
 `pve-template.sh backup` passes a folder from the NAS share the host has
 mounted (Datacenter → Storage → NFS, ID `nas`) into the container at
-`/backup`, and checks the app's user (uid 990, 100990 on the host) can
-write there; if not it prints the `chown` or Mapall fix. Backups then go
+`/backup`. The container's uids never reach the NAS: a bindfs mount on the
+host (service `nas-share-<ctid>-backup`) shows the folder as the app's user
+inside and writes as the host's root. It checks both, and says what to
+change on the NAS if the host itself can't write. Backups then go
 there as ordinary files (`references/backups.md`).
 
 `pve-template.sh token <ctid>` writes `/etc/<app>/github-token` (0600, owned
@@ -68,15 +70,14 @@ anyway, and its Updates page asks for a token.
 ## Data on the host (bind mount)
 
 ```sh
-pct set <ctid> -mp0 /mnt/pve/<share>/<dir>,mp=/app/data
-chown 100990:100990 /mnt/pve/<share>/<dir>   # 100000 + the service user's UID in the container
+sh pve-template.sh share <ctid> /mnt/pve/<share>/<dir> /app/data
 ```
 
 Do this before the first start, so first boot finds the directory writable.
-On an NFS share that maps users, set the mapping on the NAS instead.
-
-Backups don't use a bind mount: the app connects to an NFS export on the
-NAS itself (`references/backups.md`). The container can't mount one.
+On the NAS, only Proxmox's root needs letting in (Maproot to the folder's
+owner). Proxmox's own `idmap=` mount option can't do this: the kernel doesn't
+support it on NFS. A folder on the host's own disk can be passed in the same
+way. Never put a database on the NAS.
 
 ## Getting in
 

@@ -75,7 +75,7 @@ log "creating login user $ADMIN_USER"
 # --- The data directory (often a bind mount from the host) ---------------------
 if ! runuser -u "$APP" -- sh -c "touch $DATA_DIR/.write-test && rm $DATA_DIR/.write-test" 2>/dev/null; then
 	log "WARNING: $DATA_DIR is not writable by the $APP user (UID $(id -u "$APP"))."
-	log "         On the Proxmox host: chown $((100000 + $(id -u "$APP"))):$((100000 + $(id -g "$APP"))) <the mounted directory>"
+	log "         On the Proxmox host: sh pve-template.sh share <ctid> <the folder> $DATA_DIR"
 fi
 
 # --- HTTPS (references/https.md) ---------------------------------------------

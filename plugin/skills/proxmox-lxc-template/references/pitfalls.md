@@ -52,8 +52,9 @@ the host. A host directory owned by root or by a NAS user isn't writable by
 the service user.
 
 **Fix.** Give the service user a fixed UID in the image (e.g. 990), and
-document `chown 100990:100990 <host dir>` (or the NAS's "map all users"
-equivalent). Have first boot test the directory and print a clear warning.
+pass the directory in with `pve-template.sh share <ctid> <host dir> <path>`
+(bindfs: the app's user inside, the host's root on the NAS). Not a `chown` to
+100990 or Mapall: both let a container's uid in on the NAS. Have first boot test the directory and print a clear warning.
 
 ## 5. Building on an Ubuntu machine fails to verify Debian packages (or a new Debian release's)
 

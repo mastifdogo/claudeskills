@@ -32,7 +32,7 @@ container can do the same. Ledger's own code is the reference:
 The Proxmox host mounts **one** NFS share from the NAS (Datacenter → Storage
 → Add → NFS; it appears at `/mnt/pve/<id>`), and passes a folder from it into
 each container at **`/backup`** as a mount point
-(`pct set <ctid> -mpN /mnt/pve/nas/<app>,mp=/backup`). The container never
+(`sh pve-template.sh backup <ctid> /mnt/pve/nas/<app>`). The container never
 talks to the NAS: to the app, `/backup` is an ordinary folder, so it needs
 no NFS client, no capability and no settings beyond the folder inside it
 and the days to keep. The same share holds every server's folder. Ledger,
@@ -40,7 +40,7 @@ DMS, the wiki, the devotion server and the print server all do this (DMS's
 documents come in the same way, at `/data`).
 
 ```
-NAS (NFS export)  ──NFS──▶  Proxmox host            ──bind mount──▶  container
+NAS (NFS export)  ──NFS──▶  Proxmox host            ──passed in──▶  container
   tank/backups               /mnt/pve/nas/<app>                         /backup
 ```
 
@@ -56,16 +56,24 @@ NAS (NFS export)  ──NFS──▶  Proxmox host            ──bind mount�
 - **The same rules as on NFS**: one folder per run, written as `.<name>.tmp`
   and renamed when complete; old ones removed by the time in their name;
   never fall back to writing anywhere else when the NAS is away.
-- **Permission denied** means the app's uid (990 in the container, 100990
-  on the host for an unprivileged container) can't write the folder: say
-  so, with the fix: `chown -R 100990:100990 <folder>` on the host (refused
-  under root squash: then on the NAS), or Mapall on the NAS's export.
-  `assets/backup_folder.py` and `assets/backup-folder.mjs` word it this way.
+- **The container's uids never reach the NAS.** The host runs a bindfs mount
+  per folder (`/run/nas-share/<ctid>-backup`, a systemd service): inside, the
+  files belong to the app's user; on the NAS, the host's root wrote them.
+  The NAS then needs one user let in, Proxmox: **Maproot** to the
+  dataset's owner, and Mapall empty. Never `chown` to 100990 or use Mapall
+  for this: every container's app is uid 990, so on the host they are all
+  100990, and a process that broke out of one could read every app's
+  folder. `/run/nas-share` is 0700 root for the same reason. (Proxmox's `idmap=` mount
+  option does not work on NFS.)
+- **Permission denied** in the app: say to run `pve-template.sh backup`
+  again on the host. `assets/backup_folder.py` and `assets/backup-folder.mjs`
+  word it this way.
 - **The host's side** is `sh pve-template.sh backup <ctid> <host-folder>`
   (`assets/pve-template.sh`): it checks the folder exists (and says how to
-  add the NFS storage if not), notes when it isn't on NFS, refuses a second
-  `/backup`, adds the mount point, and tries writing as the app's host uid,
-  printing the `chown` or Mapall fix if that fails. Set `BACKUP_UID` and
+  add the NFS storage if not), notes when it isn't on NFS, checks the host can write there, installs bindfs,
+  sets up the service, checks that a write by the app's user arrives as the
+  host's, and adds the mount point or replaces an older one. `share <ctid>
+  <host-folder> <path>` does the same at any other path. Set `BACKUP_UID` and
   `APP_USER` in the copy. Then `pct reboot <ctid>`.
 - **The units**: every unit that backs up (the app, `<app>-backup.service`)
   gets `ReadWritePaths=-/backup` (the `-`: no error when there is none).
@@ -90,10 +98,10 @@ saved NFS settings; and with the mount check on, a plain folder is refused.
 
 **`docs/backup-folder.md`** for the user, with these sections: what you
 need; 1. on the NAS, a folder for backups (one share for all servers,
-limited to the Proxmox host's address, Mapall or per-folder owners, ZFS
+limited to the Proxmox host's address, Maproot to the owner, ZFS
 snapshots); 2. on the Proxmox host, mount the NAS (the NFS storage, ID
-`nas`); 3. a folder for the app and its owner (`chown 100990:100990`);
-4. pass it in (`pve-template.sh backup`, or `pct set -mpN` by hand);
+`nas`); 3. a folder for the app (nothing to `chown`);
+4. pass it in (`pve-template.sh backup`; the same command converts an older mount);
 5. check it (`findmnt /backup`, a write as the app's user, Test, Back up
 now); how it behaves; restore; troubleshooting (permission denied, no
 mount, won't start, read-only, stale file handle); moving or removing it.
