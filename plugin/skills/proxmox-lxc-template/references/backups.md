@@ -96,8 +96,9 @@ Ledger's TypeScript is `backupFolder()` in `backend/src/backup.ts`.
 fetch or restore work; old ones go; the folder-inside-it form keeps the
 saved NFS settings; and with the mount check on, a plain folder is refused.
 
-**`docs/backup-folder.md`** for the user, with these sections: what you
-need; 1. on the NAS, a folder for backups (one share for all servers,
+**`docs/backup-folder.md`** for the user, with these sections: moving an
+existing container to this setup (Maproot, a fresh `pve-template.sh`, `backup`
+again, reboot, the `chown` it prints); what you need; 1. on the NAS, a folder for backups (one share for all servers,
 limited to the Proxmox host's address, Maproot to the owner, ZFS
 snapshots); 2. on the Proxmox host, mount the NAS (the NFS storage, ID
 `nas`); 3. a folder for the app (nothing to `chown`);
