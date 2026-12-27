@@ -56,6 +56,9 @@ NAS (NFS export)  ──NFS──▶  Proxmox host            ──passed in─
 - **The same rules as on NFS**: one folder per run, written as `.<name>.tmp`
   and renamed when complete; old ones removed by the time in their name;
   never fall back to writing anywhere else when the NAS is away.
+  A `/backup` that is there but can't be opened (ENOTCONN when the host's
+  mount stopped, EACCES, EIO) still counts as the backup folder: only "no
+  such folder" and "not a mount point" mean the NFS export is used.
 - **The container's uids never reach the NAS.** The host runs a bindfs mount
   per folder (`/run/nas-share/<ctid>-backup`, a systemd service): inside, the
   files belong to the app's user; on the NAS, the host's root wrote them.

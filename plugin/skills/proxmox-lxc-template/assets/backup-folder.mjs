@@ -29,8 +29,11 @@ export function backupFolder(env = process.env) {
 		if (!st.isDirectory()) return null;
 		if (env.BACKUP_DIR_MOUNT_CHECK === '0') return dir;
 		return statSync(path.dirname(dir)).dev !== st.dev ? dir : null;
-	} catch {
-		return null;
+	} catch (err) {
+		// There but not to be opened (the host's mount stopped, the NAS refuses):
+		// still the backup folder, so the backup fails and says why rather than
+		// quietly going to the NFS export instead.
+		return ['ENOENT', 'ENOTDIR'].includes(err.code) ? null : dir;
 	}
 }
 
@@ -55,6 +58,7 @@ export function folderHint(err, uid = process.getuid?.() ?? 990) {
 	if (['EACCES', 'EPERM', 'EROFS'].includes(err.code)) {
 		return ` On the Proxmox host, pass the folder in again: sh pve-template.sh backup <ctid> <the folder on the NAS>. In the container it then belongs to the app's user (uid ${uid}), and the NAS sees only the Proxmox host. Also check the mount point isn't read-only (pct config <ctid>).`;
 	}
+	if (err.code === 'ENOTCONN') return ` The Proxmox host's mount of the folder stopped. On the Proxmox host: systemctl restart nas-share-<ctid>-backup, then pct reboot <ctid>.`;
 	if (err.code === 'ENOSPC') return ' The NAS is full.';
 	if (['EIO', 'ESTALE', 'ETIMEDOUT'].includes(err.code)) return ' The NAS may be off or unreachable from the Proxmox host.';
 	return '';
