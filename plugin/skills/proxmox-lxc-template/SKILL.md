@@ -276,7 +276,7 @@ run it.
   `nfs_client.py`'s backup flow); Node: `assets/backup-folder.mjs`
   (`folderClient()` answers the NFS client's calls on a folder). Units that
   back up get `ReadWritePaths=-/backup`. The page shows a **Backup folder**
-  card (folder inside it, days to keep, Test) in place of the NFS fields.
+  card (its path, days to keep, Test) in place of the NFS fields.
   Write `docs/backup-folder.md` for the user, with the sections in the
   reference.
 - **The NFS export is the fallback**, for a container with no backup folder:

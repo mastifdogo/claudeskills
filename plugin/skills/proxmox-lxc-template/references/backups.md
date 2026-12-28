@@ -32,16 +32,15 @@ container can do the same. Ledger's own code is the reference:
 The Proxmox host mounts **one** NFS share from the NAS (Datacenter → Storage
 → Add → NFS; it appears at `/mnt/pve/<id>`), and passes a folder from it into
 each container at **`/backup`** as a mount point
-(`sh pve-template.sh backup <ctid> /mnt/pve/nas/<app>`). The container never
+(`sh <app>-pve.sh backup <ctid> /mnt/pve/nas/<app>-server`). The container never
 talks to the NAS: to the app, `/backup` is an ordinary folder, so it needs
-no NFS client, no capability and no settings beyond the folder inside it
-and the days to keep. The same share holds every server's folder. Ledger,
+no NFS client, no capability and no setting beyond the days to keep. The same share holds every server's folder. Ledger,
 DMS, the wiki, the devotion server and the print server all do this (DMS's
 documents come in the same way, at `/data`).
 
 ```
 NAS (NFS export)  ──NFS──▶  Proxmox host            ──passed in──▶  container
-  tank/backups               /mnt/pve/nas/<app>                         /backup
+  tank/backups               /mnt/pve/nas/<app>-server                  /backup
 ```
 
 - **Only a mount point counts.** An empty `/backup` on the container's own
@@ -50,9 +49,11 @@ NAS (NFS export)  ──NFS──▶  Proxmox host            ──passed in─
   says so. `BACKUP_DIR` and `BACKUP_DIR_MOUNT_CHECK=0` exist for tests only.
 - **While it is mounted it is used**, and the NFS export settings are not
   (they come back if the mount is removed). The page shows a **Backup
-  folder** card instead of the NFS fields: the path, **Folder inside it**
-  (default `<app>`), **Keep for (days)**, **Test**, the list and Download or
+  folder** card instead of the NFS fields: the path, **Keep for (days)**, **Test**, the list and Download or
   Restore.
+- **Backups go straight into it.** The host already chose a folder for this
+  one server, so the app makes no folder of its own in it and offers no
+  setting for one. The NFS export's folder setting is kept, but not used.
 - **The same rules as on NFS**: one folder per run, written as `.<name>.tmp`
   and renamed when complete; old ones removed by the time in their name;
   never fall back to writing anywhere else when the NAS is away.
@@ -99,17 +100,18 @@ Ledger's TypeScript is `backupFolder()` in `backend/src/backup.ts`.
 fetch or restore work; old ones go; the folder-inside-it form keeps the
 saved NFS settings; and with the mount check on, a plain folder is refused.
 
-**`docs/backup-folder.md`** for the user, with these sections: moving an
-existing container to this setup (Maproot, a fresh `pve-template.sh`, a new
-folder made from the host and `backup` with it, reboot: the new folder has the
-right owner from the start, so nobody runs `chown` on their NAS); what you need; 1. on the NAS, a folder for backups (one share for all servers,
-limited to the Proxmox host's address, Maproot to the owner, ZFS
-snapshots); 2. on the Proxmox host, mount the NAS (the NFS storage, ID
-`nas`); 3. a folder for the app (nothing to `chown`);
-4. pass it in (`pve-template.sh backup`; the same command converts an older mount);
-5. check it (`findmnt /backup`, a write as the app's user, Test, Back up
-now); how it behaves; restore; troubleshooting (permission denied, no
-mount, won't start, read-only, stale file handle); moving or removing it.
+**`docs/backup-folder.md`** for the user, titled "Passing the backup folder
+in", with these sections: the short version (`mkdir`, `backup`, `pct reboot`);
+what you need; 1. on the NAS, one share for all servers (a user for Proxmox,
+Maproot to it, Mapall empty, limited to the Proxmox host's address, snapshots);
+2. on the Proxmox host, mount the share (the NFS storage, ID `nas`); 3. get the
+script, saved as `<app>-pve.sh`; 4. make the folder `<app>-server` from the
+host and pass it in (the new folder has the right owner from the start, so
+nobody runs `chown` on their NAS); 5. check it (`findmnt /backup`, a write as
+the app's user, Test, Back up now); moving an existing container; how it
+behaves; restore; troubleshooting (permission denied, no mount, won't start,
+read-only, stale file handle, a dataset inside the share); moving or removing
+it. The README shows the three commands and links to it.
 Copy the print server's or the wiki's and change the names.
 
 ## The fallback: an NFS export the app connects to itself
