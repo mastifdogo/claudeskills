@@ -30,6 +30,35 @@ never by leaving it out of the file.
 
 Add it to the app's README and to the template's `/etc/motd`.
 
+## The app publishes its tools, and holds their switches
+
+The user wants every tool's on/off switch on the app's own server and none on
+the MCP server (from MCP server 0.7.0). So the connection file carries
+`"tools_from": "/mcp-tools"` in place of `"tools"`, and the app has:
+
+1. **`GET <base_url>/mcp-tools`**, answered to the read-only token:
+
+   ```json
+   { "format": "mcp-tools/1", "about": "What it holds, for Claude.",
+     "tools": [ { "name": "accounts", "title": "Chart of accounts",
+                  "description": "Every account with its code.", "path": "/accounts" } ] }
+   ```
+
+   `tools` are written as in the file format below, and only the ones that are
+   switched on are listed (an empty list is fine). Read tools only.
+2. **Settings → MCP tools**, for admins: each tool's title and description
+   with a checkbox, whether the MCP server has a token, the `connect` command,
+   and that an app connected before it had switches must be connected once
+   more (the old file lists its own tools, so the switches do nothing until
+   then). The token itself can't reach the switches.
+
+Keep only the names that are switched **off**, where the app's backups carry
+them, so a tool added later starts on and a restore doesn't switch one back on.
+Making a new token leaves the switches alone. The MCP server asks for the list
+every minute and keeps the last one for ten minutes when the app is away.
+Ledger, the wiki, the devotion app and the print server do it this way (Ledger:
+`backend/src/mcp-tools.ts`; the wiki: `wiki/mcp_connection.py`).
+
 ## How the user connects it
 
 On the Proxmox host, over the home network:
@@ -94,6 +123,7 @@ why):
   arguments are checked against these before anything is sent.
 - `tools[].result`: `json` (default; return an object), `text`, or `image`
   (jpeg, png, webp, gif).
+- `tools_from`: the path of the app's own list, in place of `tools` (above).
 - `check`: optional, a path that answers 200 with the token.
 - `enabled` (file or tool): optional, default `true`.
 - At most 50 tools. Offer the few reads that answer real questions (search,
@@ -150,6 +180,8 @@ from the app; it can't send, issue, post, approve, edit or delete anything.
 
 - `<app> mcp-connection` prints a file that parses, with the right `format`
   and `name`, and makes a token that is refused for every write.
+- A tool switched off in Settings is gone from `/mcp-tools`, stays off after a
+  new token, and only an admin can switch it.
 - With draft tools: `<app> mcp-connection --drafts` lists them and makes a
   token that can POST each create path and is refused for everything else
   that writes (send, edit, delete, other fields, other paths: 403 or 422);
