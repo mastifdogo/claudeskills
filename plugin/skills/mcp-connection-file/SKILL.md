@@ -45,7 +45,8 @@ the MCP server (from MCP server 0.7.0). So the connection file carries
    ```
 
    `tools` are written as in the file format below, and only the ones that are
-   switched on are listed (an empty list is fine). Read tools only.
+   switched on are listed (an empty list is fine). Draft tools (below) only for a
+   token made with `--drafts`.
 2. **Settings → MCP tools**, for admins: each tool's title and description
    with a checkbox, whether the MCP server has a token, the `connect` command,
    and that an app connected before it had switches must be connected once
@@ -155,12 +156,14 @@ from the app; it can't send, issue, post, approve, edit or delete anything.
   `items` (1 to 20 simple fields, each spec'd like a parameter) and
   `max_items` (at most 200). Each entry is checked field by field.
 - A draft tool's `result` is `json`.
-- **Two locks, both needed.** The app lists draft tools, and gives its token
-  the right to create, only when its command is run with `--drafts`. The MCP
-  server loads them only when its own `mcp-server.conf` (root's file) has
-  `allow_writes = <name>`; otherwise it leaves them out and `check` says so.
+- **Allowed on the app's side, with `--drafts`.** Only when its command is run
+  with `--drafts` does the app give its token the right to create, publish the
+  draft tools at `/mcp-tools` to that token, and put `"drafts": true` in the
+  connection file. The MCP server (newer than 0.7.0) loads draft tools only
+  when that file, which only root can put there, says so; otherwise it leaves
+  them out and `check` says so. There is nothing to set on the MCP server.
   Without `--drafts` the command makes a read-only token again, which takes
-  the right away.
+  the right away. Each draft tool also has its switch in Settings → MCP tools.
 - **In the app**, check the token in one place, as for reads: a token with
   the draft right may POST only to the exact create paths listed (a list in
   the code, like Ledger's `DRAFT_CREATES` in `api-tokens.ts`), with only the
@@ -221,9 +224,9 @@ this way (DMS is built into the MCP server, so `dms` is taken):
   MCP server's 4 MB.
 - **Test it**: a test that every tool's path answers 200 with the token and
   that writes are refused, plus `mcp-server check` with the generated file.
-- **Ledger's Sales drafts** (the first draft tools): the token reads Sales
-  through the module API only on the paths in `MODULE_READS`, and with
-  `--drafts` may POST `/m/sales/{invoices,quotes,estimates}`, which Sales
+- **Ledger's Sales drafts** (the first draft tools): only with
+  `--drafts`, the token reads Sales through the module API on the paths in
+  `MODULE_READS` and may POST `/m/sales/{invoices,quotes,estimates}`, which Sales
   already makes as drafts. Sales' `customer_id` is the Sales customer's id,
   not Ledger's entity id, so `sales_customers` comes first. Prices are
   dollars with 2 decimals (`45.5`), not cents.
