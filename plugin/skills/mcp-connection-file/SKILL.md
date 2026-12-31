@@ -159,7 +159,7 @@ from the app; it can't send, issue, post, approve, edit or delete anything.
 - **Allowed on the app's side, with `--drafts`.** Only when its command is run
   with `--drafts` does the app give its token the right to create, publish the
   draft tools at `/mcp-tools` to that token, and put `"drafts": true` in the
-  connection file. The MCP server (newer than 0.7.0) loads draft tools only
+  connection file. The MCP server (newer than 0.8.0) loads draft tools only
   when that file, which only root can put there, says so; otherwise it leaves
   them out and `check` says so. There is nothing to set on the MCP server.
   Without `--drafts` the command makes a read-only token again, which takes
