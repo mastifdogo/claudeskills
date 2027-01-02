@@ -47,7 +47,7 @@ Shell:
 pct create <ctid> local:vztmpl/<template>.tar.zst \
   --hostname <name> --unprivileged 1 --features nesting=1 \
   --cores 1 --memory 512 --swap 256 --rootfs local-lvm:8 \
-  --net0 name=eth0,bridge=vmbr0,ip=dhcp --password
+  --net0 name=eth0,bridge=vmbr0,ip=dhcp --timezone host --password
 sh pve-template.sh token <ctid>    # a private repository: the token, before the first start
 sh pve-template.sh backup <ctid> /mnt/pve/nas/<app>   # the backup folder, at /backup
 pct start <ctid>
@@ -66,6 +66,22 @@ by the container's root) into the stopped container's filesystem with `pct
 mount`, so first boot's update check can read the private repository; on a
 running container it uses `pct exec`. Without it the container starts
 anyway, and its Updates page asks for a token.
+
+### Time zone
+
+A container is on UTC until Proxmox is told otherwise; nothing in the template
+can know the right zone. `--timezone host` copies the host's, `--timezone
+America/Winnipeg` names one, and `pve-template.sh token` sets `host` on a new
+container that has none. Proxmox applies it at every start, so for a container
+that exists: `pct set <ctid> --timezone host && pct reboot <ctid>`. The zone's
+rules come from the container's own `tzdata` (keep it in the package list, and
+up to date: `apt install --only-upgrade tzdata`).
+
+In the application: store times in UTC, show them in the container's zone
+(Python `astimezone()`, Node's local `Date` methods) or the browser's, and take
+"today" from local time. `toISOString().slice(0, 10)` and the first ten
+characters of a stored time are UTC dates: in the evening in Canada they are
+already tomorrow.
 
 ## Data on the host (bind mount)
 
